@@ -50,6 +50,7 @@ table.stats td,table.stats th{border:1px solid #ccc;padding:2px 6px;text-align:l
 
   <fieldset><legend>2. 分色</legend>
     <label class="row">顏色數（含黑線）<input type="number" id="k" value="8" min="2" max="16"></label>
+    <label class="row"><span><input type="checkbox" id="photoMode"> 照片模式：不把任何顏色當黑線，黑線全由色塊交界產生</span></label>
     <button id="btnQuant" disabled>自動分色</button><button id="btnReassign" disabled>依調色盤重分</button>
     <div class="hint">勾「線」＝這個顏色當黑框線（可勾多個）。改顏色後按「依調色盤重分」。</div>
     <div id="palette"></div>
@@ -65,6 +66,7 @@ table.stats td,table.stats th{border:1px solid #ccc;padding:2px 6px;text-align:l
     <label class="row">黑層厚 (mm)<input type="number" id="tBlack" value="1" min="0.2" step="0.2"></label>
     <label class="row">色層厚 (mm)<input type="number" id="tColor" value="1" min="0.2" step="0.2"></label>
     <label class="row">輪廓簡化容差 (px)<input type="number" id="tol" value="0.6" min="0" step="0.1"></label>
+    <label class="row"><span><input type="checkbox" id="edgeLines" checked> 色塊交界處自動補黑線（原圖沒畫線的地方）</span></label>
     <label class="row"><span><input type="checkbox" id="colorFrame" checked> 各色層含黑線區域（整片相連不脫落）</span></label>
     <label class="row"><span><input type="checkbox" id="stackZ" checked> STL 依疊放高度擺（色層在下、黑層在上）</span></label>
     <button class="primary" id="btnGen" disabled>產生圖層</button>
@@ -287,7 +289,7 @@ function renderPalette() {
     const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.name;
     nm.oninput = () => { p.name = nm.value.trim() || p.name; };
     const lb = document.createElement('label'); lb.title = '當作黑框線';
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = p.line;
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = p.line; cb.disabled = $('photoMode').checked;
     cb.onchange = () => { p.line = cb.checked; S.result = null; clearOutputs(); drawPreview(); };
     lb.append(cb, ' 線 ' + Math.round(p.share * 100) + '%');
     row.append(ci, nm, lb); box.append(row);
@@ -300,12 +302,14 @@ $('btnQuant').onclick = async () => {
     prepare();
     const K = Math.max(2, Math.min(16, Math.round(num('k'))));
     const P = kmeans(K).sort((a, b) => a.lab[0] - b.lab[0]);
-    P.forEach((p, i) => { p.line = i === 0; p.name = i === 0 ? '黑框線' : colorName(p.rgb); });
+    const photo = $('photoMode').checked;
+    P.forEach((p, i) => { p.line = !photo && i === 0; p.name = p.line ? '黑框線' : colorName(p.rgb); });
     S.palette = P; uniqueNames();
     assignLabels(); S.result = null; clearOutputs();
     renderPalette(); drawPreview();
     $('btnReassign').disabled = $('btnGen').disabled = false;
-    status(`分成 ${P.length} 色。最暗的「${P[0].name}」預設當黑線；確認後按「產生圖層」。`);
+    status(photo ? `分成 ${P.length} 色（照片模式，黑線由色塊交界產生）；確認後按「產生圖層」。`
+      : `分成 ${P.length} 色。最暗的「${P[0].name}」預設當黑線；確認後按「產生圖層」。`);
   } catch (e) { status('分色失敗：' + e.message, true); console.error(e); }
 };
 $('btnReassign').onclick = async () => {
@@ -314,6 +318,13 @@ $('btnReassign').onclick = async () => {
     prepare(); assignLabels(); S.result = null; clearOutputs(); renderPalette(); drawPreview();
     status('已依調色盤重新分色。');
   } catch (e) { status('重分失敗：' + e.message, true); console.error(e); }
+};
+// 切換照片模式：開＝取消所有「線」；關＝恢復最暗色當線（調色盤已依亮度排序）
+$('photoMode').onchange = () => {
+  if (!S.palette.length) return;
+  const photo = $('photoMode').checked;
+  S.palette.forEach((p, i) => { p.line = !photo && i === 0; });
+  S.result = null; clearOutputs(); renderPalette(); drawPreview();
 };
 function uniqueNames() {
   const seen = {};
@@ -409,7 +420,7 @@ function stampDisk(W, H, src, r, dst) {
 
 // 色層要含黑線才能整片相連；整塊被別色包住、碰不到黑線的色塊會變成掉落的孤島。
 // 小的併入周圍色，大的沿內緣描黑邊（之後由 connectLines 把黑邊接回主線）
-function fixIsolatedColors(W, H, line, col, mergePx, r) {
+function fixIsolatedColors(W, H, line, col, mergePx, r, outline) {
   const n = W * H, total = { merged: 0, outlined: 0 };
   for (let round = 0; round < 3; round++) {
     const { comp, sizes, count } = components(W, H, col), touch = new Uint8Array(count);
@@ -420,7 +431,11 @@ function fixIsolatedColors(W, H, line, col, mergePx, r) {
     }
     const merge = new Uint8Array(count), edge = new Uint8Array(n);
     let any = 0;
-    for (let c = 0; c < count; c++) if (!touch[c]) { merge[c] = sizes[c] < mergePx ? 1 : 2; any++; if (merge[c] === 1) total.merged++; else total.outlined++; }
+    for (let c = 0; c < count; c++) {
+      if (touch[c]) continue;
+      if (sizes[c] < mergePx) { merge[c] = 1; total.merged++; any++; }
+      else if (outline) { merge[c] = 2; total.outlined++; any++; }
+    }
     if (!any) break;
     for (let p = 0; p < n; p++) {
       if (col[p] === 255) continue;
@@ -436,6 +451,40 @@ function fixIsolatedColors(W, H, line, col, mergePx, r) {
     for (let p = 0; p < n; p++) if (line[p]) col[p] = 255;
   }
   return total;
+}
+
+// 照片雜訊多：每個色塊像素改成半徑 r 方窗內最多的顏色（黑線與框不參與）
+function majorityFilter(W, H, col, r) {
+  const src = col.slice(), cnt = new Uint32Array(256);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = y * W + x; if (src[p] === 255) continue;
+    const touched = [];
+    let best = src[p], bc = 0;
+    for (let yy = Math.max(0, y - r); yy <= Math.min(H - 1, y + r); yy++)
+      for (let xx = Math.max(0, x - r); xx <= Math.min(W - 1, x + r); xx++) {
+        const v = src[yy * W + xx]; if (v === 255) continue;
+        if (!cnt[v]) touched.push(v);
+        if (++cnt[v] > bc) { bc = cnt[v]; best = v; }
+      }
+    col[p] = best;
+    for (const v of touched) cnt[v] = 0;
+  }
+}
+
+// 原圖不一定在每個色塊交界都畫了線；兩色直接相鄰處補一條線。
+// 只在交界的其中一側取種子再蓋圓，線寬才會接近 2r 而不是 4r
+function addBoundaryLines(W, H, line, col, r) {
+  const n = W * H, seed = new Uint8Array(n);
+  let k = 0;
+  for (let p = 0; p < n; p++) {
+    const c = col[p]; if (c === 255) continue;
+    const x = p % W;
+    if ((x < W - 1 && col[p + 1] !== 255 && col[p + 1] < c) || (p < n - W && col[p + W] !== 255 && col[p + W] < c) ||
+        (x > 0 && col[p - 1] !== 255 && col[p - 1] < c) || (p >= W && col[p - W] !== 255 && col[p - W] < c)) { seed[p] = 1; k++; }
+  }
+  stampDisk(W, H, seed, r, line);
+  for (let p = 0; p < n; p++) if (line[p]) col[p] = 255;
+  return k;
 }
 
 // 黑線連通：所有線段同時向外 BFS，碰頭處即候選橋；以 Kruskal 取最短的一組把全部接成一塊
@@ -967,7 +1016,8 @@ function clearOutputs() {
 }
 
 async function generate() {
-  if (!S.palette.some(p => p.line)) { status('至少要勾一個顏色當「線」（黑框線）。', true); return; }
+  const photo = $('photoMode').checked;
+  if (!photo && !S.palette.some(p => p.line)) { status('至少要勾一個顏色當「線」（黑框線），或勾「照片模式」。', true); return; }
   if (S.palette.every(p => p.line)) { status('全部顏色都勾成線了，至少留一個色塊顏色。', true); return; }
   const t0 = performance.now();
   status('準備影像…'); await tick();
@@ -985,6 +1035,11 @@ async function generate() {
   const frame = new Uint8Array(n);
   for (let y = G.cy; y < G.cy + G.CH; y++) for (let x = G.cx; x < G.cx + G.CW; x++)
     if (x < G.ax || y < G.ay || x >= G.ax + G.AW || y >= G.ay + G.AH) frame[y * W + x] = 1;
+
+  if (photo) {
+    status('照片模式：平滑色塊…'); await tick();
+    majorityFilter(W, H, col, Math.max(1, Math.round(0.5 * ppm)));
+  }
 
   status('清理小色塊與雜點…'); await tick();
   const minColPx = num('minColor') * ppm * ppm;
@@ -1005,8 +1060,16 @@ async function generate() {
   }
 
   status('處理沒碰到黑線的色塊…'); await tick();
-  const iso = fixIsolatedColors(W, H, line, col, num('isoMerge') * ppm * ppm, Math.max(0.5, rMin));
+  // 照片模式下幾乎每塊都還沒碰到線，大塊交給下一步的交界線圍起來，這裡只併小塊
+  const iso = fixIsolatedColors(W, H, line, col, num('isoMerge') * ppm * ppm, Math.max(0.5, rMin), !photo);
   removeSmallColors(W, H, line, col, minColPx);
+
+  let edgePx = 0;
+  if (photo || $('edgeLines').checked) {
+    status('色塊交界處補黑線…'); await tick();
+    edgePx = addBoundaryLines(W, H, line, col, Math.max(0.5, rMin));
+    removeSmallColors(W, H, line, col, minColPx);
+  }
 
   status('檢查黑線連通並補橋…'); await tick();
   const con = connectLines(W, H, line, Math.max(0.5, num('bridgeW') * ppm / 2));
@@ -1022,7 +1085,7 @@ async function generate() {
 
   const tB = num('tBlack'), tC = num('tColor'), stack = $('stackZ').checked;
   const layers = [];
-  layers.push({ name: S.palette.find(p => p.line).name || '黑框線', rgb: [20, 20, 20], mask: line, z0: stack ? tC : 0, z1: stack ? tC + tB : tB, isLine: true,
+  layers.push({ name: (S.palette.find(p => p.line) || {}).name || '黑框線', rgb: [20, 20, 20], mask: line, z0: stack ? tC : 0, z1: stack ? tC + tB : tB, isLine: true,
     ox: 0, oy: 0, wMm: G.blackW, hMm: G.blackH });
   const withFrame = $('colorFrame').checked;
   S.palette.forEach((p, k) => {
@@ -1052,7 +1115,7 @@ async function generate() {
   renderOutputs();
   drawPreview();
   const sec = ((performance.now() - t0) / 1000).toFixed(1);
-  const msg = `完成（${sec} 秒）。黑線原有 ${con.islands + 1} 塊，補了 ${con.bridges} 座連接橋（預覽中洋紅色）；目前黑線 ${lineParts} 塊${lineParts === 1 ? '，全部相連。' : '，仍未完全相連！'}\n沒碰到黑線的色塊：${iso.merged} 塊併入周圍色、${iso.outlined} 塊描了黑邊。`;
+  const msg = `完成（${sec} 秒）。黑線原有 ${con.islands + 1} 塊，補了 ${con.bridges} 座連接橋（預覽中洋紅色）；目前黑線 ${lineParts} 塊${lineParts === 1 ? '，全部相連。' : '，仍未完全相連！'}\n沒碰到黑線的色塊：${iso.merged} 塊併入周圍色、${iso.outlined} 塊描了黑邊。${photo || $('edgeLines').checked ? `色塊交界補線約 ${Math.round(edgePx / ppm)} mm。` : ''}`;
   status(msg, lineParts !== 1);
 }
 $('btnGen').onclick = async () => {

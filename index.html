@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>彩色玻璃 STL 產生器</title>
+<style>
+body{margin:0;font:14px/1.5 system-ui,"Microsoft JhengHei",sans-serif;color:#222;background:#f4f4f4;display:flex;height:100vh}
+#side{width:330px;flex:none;overflow:auto;padding:8px 12px;background:#fff;border-right:1px solid #ccc;box-sizing:border-box}
+#main{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+fieldset{border:1px solid #ccc;margin:0 0 8px;padding:4px 8px 8px}
+legend{font-weight:bold}
+label.row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:2px 0}
+label.row input[type=number]{width:72px}
+label.row input[type=range]{width:140px}
+button{padding:4px 10px;margin:4px 4px 0 0;border:1px solid #888;background:#eee;border-radius:3px;cursor:pointer;font:inherit}
+button.primary{background:#1565c0;color:#fff;border-color:#1565c0}
+button:disabled{opacity:.5;cursor:default}
+#status{font-size:13px;white-space:pre-wrap}
+#status.err{color:#c62828}
+.sw{display:grid;grid-template-columns:30px 1fr auto;gap:4px;align-items:center;margin:2px 0}
+.sw input[type=color]{width:30px;height:22px;padding:0;border:1px solid #999}
+.sw input[type=text]{width:100%;box-sizing:border-box}
+#canvasWrap{background:repeating-conic-gradient(#bbb 0 25%,#ddd 0 50%) 0 0/16px 16px;align-self:flex-start;max-width:100%}
+#preview{display:block;max-width:100%;max-height:calc(100vh - 120px)}
+#layers label{margin-right:12px;white-space:nowrap}
+table.stats{border-collapse:collapse;font-size:13px;background:#fff}
+table.stats td,table.stats th{border:1px solid #ccc;padding:2px 6px;text-align:left}
+.hint{font-size:12px;color:#666}
+.chip{display:inline-block;width:12px;height:12px;border:1px solid #666;vertical-align:-1px}
+#files a{display:block;font-size:13px}
+</style>
+</head>
+<body>
+<div id="side">
+  <fieldset><legend>1. 圖片與畫框</legend>
+    <input type="file" id="file" accept="image/*">
+    <div class="hint">也可以把圖片拖進右側預覽區</div>
+    <label class="row">畫框外尺寸 寬 (mm)<input type="number" id="outW" value="170" min="10" step="1"></label>
+    <label class="row">畫框外尺寸 高 (mm)<input type="number" id="outH" value="220" min="10" step="1"></label>
+    <label class="row">正面內尺寸 寬 (mm)<input type="number" id="inW" value="139" min="10" step="1"></label>
+    <label class="row">正面內尺寸 高 (mm)<input type="number" id="inH" value="189" min="10" step="1"></label>
+    <label class="row">黑框往外加 (mm)<input type="number" id="padOut" value="2" min="0" step="0.5"></label>
+    <label class="row">往內加的框 (mm)<input type="number" id="padIn" value="2" min="0.5" step="0.5"></label>
+    <div class="hint" id="dims"></div>
+    <label class="row">解析度 (px/mm)<input type="number" id="ppm" value="8" min="2" max="20" step="1"></label>
+    <label class="row">裁切左右<input type="range" id="cropX" min="0" max="100" value="50"></label>
+    <label class="row">裁切上下<input type="range" id="cropY" min="0" max="100" value="50"></label>
+  </fieldset>
+
+  <fieldset><legend>2. 分色</legend>
+    <label class="row">顏色數（含黑線）<input type="number" id="k" value="8" min="2" max="16"></label>
+    <button id="btnQuant" disabled>自動分色</button><button id="btnReassign" disabled>依調色盤重分</button>
+    <div class="hint">勾「線」＝這個顏色當黑框線（可勾多個）。改顏色後按「依調色盤重分」。</div>
+    <div id="palette"></div>
+  </fieldset>
+
+  <fieldset><legend>3. 參數</legend>
+    <label class="row">黑線最小線寬 (mm)<input type="number" id="minW" value="1.5" min="0" step="0.1"></label>
+    <label class="row">連接橋寬 (mm)<input type="number" id="bridgeW" value="1.5" min="0.2" step="0.1"></label>
+    <label class="row">移除線條雜點 &lt; (mm²)<input type="number" id="speck" value="0.3" min="0" step="0.1"></label>
+    <label class="row">小色塊併入鄰色 &lt; (mm²)<input type="number" id="minColor" value="1" min="0" step="0.5"></label>
+    <label class="row">色塊外擴到黑線下 (mm)<input type="number" id="expand" value="0.4" min="0" step="0.1"></label>
+    <label class="row">黑層厚 (mm)<input type="number" id="tBlack" value="1" min="0.2" step="0.2"></label>
+    <label class="row">色層厚 (mm)<input type="number" id="tColor" value="1" min="0.2" step="0.2"></label>
+    <label class="row">輪廓簡化容差 (px)<input type="number" id="tol" value="0.6" min="0" step="0.1"></label>
+    <label class="row"><span><input type="checkbox" id="colorFrame" checked> 各色層含往內加的框（色塊連在框上）</span></label>
+    <label class="row"><span><input type="checkbox" id="stackZ" checked> STL 依疊放高度擺（色層在下、黑層在上）</span></label>
+    <button class="primary" id="btnGen" disabled>產生圖層</button>
+  </fieldset>
+
+  <fieldset><legend>4. 下載</legend>
+    <button id="btnZip" disabled>下載全部 (ZIP)</button>
+    <div id="files"></div>
+  </fieldset>
+</div>
+
+<div id="main">
+  <div id="status">請先載入圖片</div>
+  <div id="layers"></div>
+  <div id="canvasWrap"><canvas id="preview" width="300" height="400"></canvas></div>
+  <div id="stats"></div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const num = id => parseFloat($(id).value);
+const tick = () => new Promise(r => setTimeout(r, 0));
+const S = { img: null, W: 0, H: 0, prepKey: '', rgb: null, lab: null, palette: [], labels: null, result: null, urls: [] };
+
+function status(msg, err) { $('status').textContent = msg; $('status').className = err ? 'err' : ''; }
+
+/* ---------- 載入與裁切 ---------- */
+function loadImageSrc(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      S.img = img; S.prepKey = ''; S.labels = null; S.result = null; S.palette = [];
+      renderPalette(); clearOutputs();
+      ['btnQuant'].forEach(id => $(id).disabled = false);
+      $('btnReassign').disabled = $('btnGen').disabled = true;
+      showCrop();
+      status(`已載入 ${img.naturalWidth}×${img.naturalHeight} px。調好畫框尺寸與裁切後按「自動分色」。`);
+      resolve();
+    };
+    img.onerror = () => { status('圖片讀取失敗', true); reject(new Error('image load failed')); };
+    img.src = src;
+  });
+}
+$('file').onchange = e => { const f = e.target.files[0]; if (f) loadImageSrc(URL.createObjectURL(f)); };
+$('main').addEventListener('dragover', e => e.preventDefault());
+$('main').addEventListener('drop', e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) loadImageSrc(URL.createObjectURL(f));
+});
+
+// 黑框層＝畫框外尺寸再往外加；圖案區＝正面內尺寸再往內縮；色層外緣＝正面內尺寸
+function geom() {
+  const ppm = num('ppm'), oW = num('outW'), oH = num('outH'), iW = num('inW'), iH = num('inH'), po = num('padOut'), pi = num('padIn');
+  const g = { ppm, blackW: oW + 2 * po, blackH: oH + 2 * po, artW: iW - 2 * pi, artH: iH - 2 * pi, colW: iW, colH: iH };
+  const px = v => Math.round(v * ppm);
+  Object.assign(g, { W: px(g.blackW), H: px(g.blackH), AW: Math.max(4, px(g.artW)), AH: Math.max(4, px(g.artH)), CW: px(iW), CH: px(iH) });
+  g.ax = Math.round((g.W - g.AW) / 2); g.ay = Math.round((g.H - g.AH) / 2);
+  g.cx = Math.round((g.W - g.CW) / 2); g.cy = Math.round((g.H - g.CH) / 2);
+  g.ok = g.artW > 0 && g.artH > 0 && iW < g.blackW && iH < g.blackH;
+  return g;
+}
+function updateDims() {
+  const g = geom(), f = v => +v.toFixed(2);
+  $('dims').innerHTML = g.ok
+    ? `黑框層 ${f(g.blackW)}×${f(g.blackH)} mm，開口（圖案區）${f(g.artW)}×${f(g.artH)} mm<br>色層 ${f(g.colW)}×${f(g.colH)} mm（含 ${num('padIn')} mm 框）`
+    : '<span style="color:#c62828">尺寸不合理：內尺寸必須小於外尺寸，且扣掉往內加的框後仍大於 0</span>';
+}
+function frameSize() { const g = geom(); return { ppm: g.ppm, W: g.AW, H: g.AH }; }
+function drawCropped(ctx, W, H) {
+  const iw = S.img.naturalWidth, ih = S.img.naturalHeight;
+  const s = Math.max(W / iw, H / ih);           // 等比填滿，多出的裁掉
+  const sw = W / s, sh = H / s;
+  const sx = (iw - sw) * num('cropX') / 100, sy = (ih - sh) * num('cropY') / 100;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(S.img, sx, sy, sw, sh, 0, 0, W, H);
+}
+function showCrop() {
+  if (!S.img) return;
+  const { W, H } = frameSize();
+  const cv = $('preview'); cv.width = W; cv.height = H;
+  drawCropped(cv.getContext('2d'), W, H);
+}
+updateDims();
+['outW', 'outH', 'inW', 'inH', 'padOut', 'padIn', 'ppm', 'cropX', 'cropY'].forEach(id => $(id).addEventListener('input', () => {
+  updateDims();
+  if (!S.img) return;
+  S.result = null; clearOutputs(); showCrop();
+  if (S.palette.length) status('尺寸或裁切已改，按「依調色盤重分」或直接「產生圖層」。');
+}));
+
+const LIN = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+function rgb2lab(r, g, b) {
+  const R = LIN[r], G = LIN[g], B = LIN[b];
+  const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  const fx = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047);
+  const fy = f(0.2126 * R + 0.7152 * G + 0.0722 * B);
+  const fz = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+// 裁切＋3×3 平滑（壓 JPEG 雜訊）＋轉 Lab；參數沒變就沿用快取
+function prepare() {
+  const { ppm, W, H } = frameSize();
+  const key = [W, H, num('cropX'), num('cropY'), S.img.src].join('|');
+  if (key === S.prepKey) return;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  drawCropped(ctx, W, H);
+  const src = ctx.getImageData(0, 0, W, H).data;
+  const n = W * H, tmp = new Float32Array(n * 3), rgb = new Uint8Array(n * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    for (let ch = 0; ch < 3; ch++) {
+      let s = 0, k = 0;
+      for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; s += src[(i + dx) * 4 + ch]; k++; }
+      tmp[i * 3 + ch] = s / k;
+    }
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    for (let ch = 0; ch < 3; ch++) {
+      let s = 0, k = 0;
+      for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; s += tmp[(i + dy * W) * 3 + ch]; k++; }
+      rgb[i * 3 + ch] = Math.round(s / k);
+    }
+  }
+  const lab = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const L = rgb2lab(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]); lab[i * 3] = L[0]; lab[i * 3 + 1] = L[1]; lab[i * 3 + 2] = L[2]; }
+  Object.assign(S, { W, H, ppm, rgb, lab, prepKey: key, labels: null });
+}
+
+/* ---------- 分色 ---------- */
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function kmeans(K) {
+  const n = S.W * S.H, rnd = mulberry32(20261205), m = Math.min(n, 60000);
+  const sl = new Float32Array(m * 3), sr = new Float32Array(m * 3);
+  for (let i = 0; i < m; i++) { const p = Math.floor(rnd() * n); for (let c = 0; c < 3; c++) { sl[i * 3 + c] = S.lab[p * 3 + c]; sr[i * 3 + c] = S.rgb[p * 3 + c]; } }
+  const C = new Float32Array(K * 3);
+  const d2 = (i, k) => { const a = sl[i * 3] - C[k * 3], b = sl[i * 3 + 1] - C[k * 3 + 1], c = sl[i * 3 + 2] - C[k * 3 + 2]; return a * a + b * b + c * c; };
+  const f0 = Math.floor(rnd() * m); for (let c = 0; c < 3; c++) C[c] = sl[f0 * 3 + c];
+  const dmin = new Float32Array(m).fill(Infinity);
+  for (let k = 1; k < K; k++) {               // k-means++ 初始化
+    let sum = 0;
+    for (let i = 0; i < m; i++) { const d = d2(i, k - 1); if (d < dmin[i]) dmin[i] = d; sum += dmin[i]; }
+    let t = rnd() * sum, pick = Math.floor(rnd() * m);
+    if (sum > 0) for (let i = 0; i < m; i++) { t -= dmin[i]; if (t <= 0) { pick = i; break; } }
+    for (let c = 0; c < 3; c++) C[k * 3 + c] = sl[pick * 3 + c];
+  }
+  const asg = new Uint8Array(m);
+  for (let it = 0; it < 30; it++) {
+    let changed = 0;
+    for (let i = 0; i < m; i++) {
+      let best = 0, bd = Infinity;
+      for (let k = 0; k < K; k++) { const d = d2(i, k); if (d < bd) { bd = d; best = k; } }
+      if (asg[i] !== best || it === 0) { changed++; asg[i] = best; }
+    }
+    const sum = new Float64Array(K * 3), cnt = new Uint32Array(K);
+    for (let i = 0; i < m; i++) { const k = asg[i]; cnt[k]++; for (let c = 0; c < 3; c++) sum[k * 3 + c] += sl[i * 3 + c]; }
+    for (let k = 0; k < K; k++) if (cnt[k]) for (let c = 0; c < 3; c++) C[k * 3 + c] = sum[k * 3 + c] / cnt[k];
+    if (!changed) break;
+  }
+  const rs = new Float64Array(K * 3), cnt = new Uint32Array(K);
+  for (let i = 0; i < m; i++) { const k = asg[i]; cnt[k]++; for (let c = 0; c < 3; c++) rs[k * 3 + c] += sr[i * 3 + c]; }
+  const out = [];
+  for (let k = 0; k < K; k++) {
+    if (!cnt[k]) continue;
+    const rgb = [0, 1, 2].map(c => Math.round(rs[k * 3 + c] / cnt[k]));
+    out.push({ rgb, lab: rgb2lab(...rgb), share: cnt[k] / m });
+  }
+  return out;
+}
+
+function assignLabels() {
+  const n = S.W * S.H, P = S.palette, K = P.length, labels = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const L = S.lab[i * 3], A = S.lab[i * 3 + 1], B = S.lab[i * 3 + 2];
+    let best = 0, bd = Infinity;
+    for (let k = 0; k < K; k++) {
+      const l = P[k].lab, d = (L - l[0]) ** 2 + (A - l[1]) ** 2 + (B - l[2]) ** 2;
+      if (d < bd) { bd = d; best = k; }
+    }
+    labels[i] = best;
+  }
+  S.labels = labels;
+}
+
+function rgb2hsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, s, l];
+}
+function colorName(rgb) {
+  const [h, s, l] = rgb2hsl(rgb);
+  if (l < 0.16) return '黑';
+  if (s < 0.15 || l > 0.9) return l > 0.8 ? '白' : '灰';
+  if (h < 15 || h >= 345) return l > 0.7 ? '粉' : '紅';
+  if (h < 40) return l < 0.35 ? '棕' : '橙';
+  if (h < 70) return '黃';
+  if (h < 170) return '綠';
+  if (h < 200) return '青';
+  if (h < 255) return '藍';
+  if (h < 290) return '紫';
+  return '粉';
+}
+const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+
+function renderPalette() {
+  const box = $('palette'); box.innerHTML = '';
+  S.palette.forEach((p, i) => {
+    const row = document.createElement('div'); row.className = 'sw';
+    const ci = document.createElement('input'); ci.type = 'color'; ci.value = hex(p.rgb);
+    ci.oninput = () => { const v = ci.value; p.rgb = [1, 3, 5].map(o => parseInt(v.substr(o, 2), 16)); p.lab = rgb2lab(...p.rgb); };
+    const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.name;
+    nm.oninput = () => { p.name = nm.value.trim() || p.name; };
+    const lb = document.createElement('label'); lb.title = '當作黑框線';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = p.line;
+    cb.onchange = () => { p.line = cb.checked; S.result = null; clearOutputs(); drawPreview(); };
+    lb.append(cb, ' 線 ' + Math.round(p.share * 100) + '%');
+    row.append(ci, nm, lb); box.append(row);
+  });
+}
+
+$('btnQuant').onclick = async () => {
+  try {
+    status('分色中…'); await tick();
+    prepare();
+    const K = Math.max(2, Math.min(16, Math.round(num('k'))));
+    const P = kmeans(K).sort((a, b) => a.lab[0] - b.lab[0]);
+    P.forEach((p, i) => { p.line = i === 0; p.name = i === 0 ? '黑框線' : colorName(p.rgb); });
+    S.palette = P; uniqueNames();
+    assignLabels(); S.result = null; clearOutputs();
+    renderPalette(); drawPreview();
+    $('btnReassign').disabled = $('btnGen').disabled = false;
+    status(`分成 ${P.length} 色。最暗的「${P[0].name}」預設當黑線；確認後按「產生圖層」。`);
+  } catch (e) { status('分色失敗：' + e.message, true); console.error(e); }
+};
+$('btnReassign').onclick = async () => {
+  try {
+    status('依調色盤重分中…'); await tick();
+    prepare(); assignLabels(); S.result = null; clearOutputs(); renderPalette(); drawPreview();
+    status('已依調色盤重新分色。');
+  } catch (e) { status('重分失敗：' + e.message, true); console.error(e); }
+};
+function uniqueNames() {
+  const seen = {};
+  S.palette.forEach(p => { const b = p.name; seen[b] = (seen[b] || 0) + 1; if (seen[b] > 1) p.name = b + seen[b]; });
+}
+
+/* ---------- 影像遮罩運算 ---------- */
+// 4 連通分量；key 相同且不為 255 的相鄰像素屬同一塊
+function components(W, H, key) {
+  const n = W * H, comp = new Int32Array(n).fill(-1), sizes = [], q = new Int32Array(n);
+  let c = 0;
+  for (let s = 0; s < n; s++) {
+    if (comp[s] !== -1 || key[s] === 255) continue;
+    const v = key[s]; let qh = 0, qt = 0; q[qt++] = s; comp[s] = c;
+    while (qh < qt) {
+      const p = q[qh++], x = p % W;
+      if (x > 0 && comp[p - 1] === -1 && key[p - 1] === v) { comp[p - 1] = c; q[qt++] = p - 1; }
+      if (x < W - 1 && comp[p + 1] === -1 && key[p + 1] === v) { comp[p + 1] = c; q[qt++] = p + 1; }
+      if (p >= W && comp[p - W] === -1 && key[p - W] === v) { comp[p - W] = c; q[qt++] = p - W; }
+      if (p < n - W && comp[p + W] === -1 && key[p + W] === v) { comp[p + W] = c; q[qt++] = p + W; }
+    }
+    sizes.push(qt); c++;
+  }
+  return { comp, sizes, count: c };
+}
+
+// col=254 的未定像素由相鄰色塊長進來；被黑線完全圍住、長不到的變成黑線
+function fillUnassigned(W, H, line, col) {
+  const n = W * H, q = new Int32Array(n); let qt = 0, qh = 0;
+  for (let i = 0; i < n; i++) if (!line[i] && col[i] < 254) q[qt++] = i;
+  const visit = (t, c) => { if (col[t] === 254 && !line[t]) { col[t] = c; q[qt++] = t; } };
+  while (qh < qt) {
+    const p = q[qh++], x = p % W, c = col[p];
+    if (x > 0) visit(p - 1, c);
+    if (x < W - 1) visit(p + 1, c);
+    if (p >= W) visit(p - W, c);
+    if (p < n - W) visit(p + W, c);
+  }
+  for (let i = 0; i < n; i++) if (col[i] === 254) { line[i] = 1; col[i] = 255; }
+}
+
+function removeSmallColors(W, H, line, col, minPx) {
+  const { comp, sizes } = components(W, H, col);
+  let k = 0;
+  for (let i = 0; i < col.length; i++) if (col[i] !== 255 && sizes[comp[i]] < minPx) { col[i] = 254; k++; }
+  fillUnassigned(W, H, line, col);
+  return k;
+}
+
+// Zhang-Suen 細線化
+function skeleton(W, H, mask) {
+  const img = Uint8Array.from(mask);
+  let list = [];
+  for (let i = 0; i < img.length; i++) if (img[i]) list.push(i);
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : img[y * W + x];
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let step = 0; step < 2; step++) {
+      const del = [];
+      for (const p of list) {
+        if (!img[p]) continue;
+        const x = p % W, y = (p / W) | 0;
+        const P2 = at(x, y - 1), P3 = at(x + 1, y - 1), P4 = at(x + 1, y), P5 = at(x + 1, y + 1),
+          P6 = at(x, y + 1), P7 = at(x - 1, y + 1), P8 = at(x - 1, y), P9 = at(x - 1, y - 1);
+        const B = P2 + P3 + P4 + P5 + P6 + P7 + P8 + P9;
+        if (B < 2 || B > 6) continue;
+        const A = (!P2 && P3) + (!P3 && P4) + (!P4 && P5) + (!P5 && P6) + (!P6 && P7) + (!P7 && P8) + (!P8 && P9) + (!P9 && P2);
+        if (A !== 1) continue;
+        if (step === 0 ? (P2 && P4 && P6) || (P4 && P6 && P8) : (P2 && P4 && P8) || (P2 && P6 && P8)) continue;
+        del.push(p);
+      }
+      for (const p of del) img[p] = 0;
+      if (del.length) changed = true;
+    }
+    list = list.filter(p => img[p]);
+  }
+  return img;
+}
+
+function stampDisk(W, H, src, r, dst) {
+  const R = Math.ceil(r), offs = [];
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (dx * dx + dy * dy <= r * r + 0.25) offs.push(dx, dy);
+  for (let p = 0; p < src.length; p++) {
+    if (!src[p]) continue;
+    const x = p % W, y = (p / W) | 0;
+    for (let o = 0; o < offs.length; o += 2) {
+      const xx = x + offs[o], yy = y + offs[o + 1];
+      if (xx >= 0 && yy >= 0 && xx < W && yy < H) dst[yy * W + xx] = 1;
+    }
+  }
+}
+
+// 黑線連通：所有線段同時向外 BFS，碰頭處即候選橋；以 Kruskal 取最短的一組把全部接成一塊
+function connectLines(W, H, line, r) {
+  const n = W * H, key = new Uint8Array(n);
+  for (let i = 0; i < n; i++) key[i] = line[i] ? 0 : 255;
+  const { comp, count } = components(W, H, key);
+  const bridge = new Uint8Array(n);
+  if (count <= 1) return { islands: 0, bridges: 0, bridge };
+  const owner = new Int32Array(n).fill(-1), dist = new Int32Array(n), parent = new Int32Array(n).fill(-1), q = new Int32Array(n);
+  let qt = 0, qh = 0;
+  for (let i = 0; i < n; i++) if (line[i]) { owner[i] = comp[i]; q[qt++] = i; }
+  const best = new Map();
+  const visit = (p, t) => {
+    const ot = owner[t], op = owner[p];
+    if (ot === -1) { owner[t] = op; dist[t] = dist[p] + 1; parent[t] = p; q[qt++] = t; }
+    else if (ot !== op) {
+      const a = Math.min(op, ot), b = Math.max(op, ot), k = a * count + b, cost = dist[p] + dist[t] + 1;
+      const e = best.get(k);
+      if (!e || cost < e[0]) best.set(k, [cost, p, t, a, b]);
+    }
+  };
+  while (qh < qt) {
+    const p = q[qh++], x = p % W;
+    if (x > 0) visit(p, p - 1);
+    if (x < W - 1) visit(p, p + 1);
+    if (p >= W) visit(p, p - W);
+    if (p < n - W) visit(p, p + W);
+  }
+  const uf = new Int32Array(count).map((_, i) => i);
+  const find = a => { while (uf[a] !== a) { uf[a] = uf[uf[a]]; a = uf[a]; } return a; };
+  const path = new Uint8Array(n); let used = 0;
+  for (const [, p, t, a, b] of [...best.values()].sort((u, v) => u[0] - v[0])) {
+    const ra = find(a), rb = find(b);
+    if (ra === rb) continue;
+    uf[ra] = rb; used++;
+    for (let s = p; s !== -1; s = parent[s]) path[s] = 1;
+    for (let s = t; s !== -1; s = parent[s]) path[s] = 1;
+  }
+  for (let i = 0; i < n; i++) if (path[i] && line[i]) path[i] = 0;   // 只畫出線外的那段
+  stampDisk(W, H, path, r, bridge);
+  for (let i = 0; i < n; i++) if (bridge[i]) { if (line[i]) bridge[i] = 0; else line[i] = 1; }
+  return { islands: count - 1, bridges: used, bridge };
+}
+
+// 色塊往黑線裡長 d px；黑線像素歸最近的顏色，所以兩色不會互疊
+function expandColors(W, H, line, col, d) {
+  const n = W * H, own = new Uint8Array(n).fill(255), dist = new Uint16Array(n), q = new Int32Array(n);
+  let qt = 0, qh = 0;
+  for (let i = 0; i < n; i++) if (col[i] < 255) { own[i] = col[i]; q[qt++] = i; }
+  const visit = (p, t) => { if (line[t] && own[t] === 255 && dist[p] + 1 <= d) { own[t] = own[p]; dist[t] = dist[p] + 1; q[qt++] = t; } };
+  while (qh < qt) {
+    const p = q[qh++], x = p % W;
+    if (x > 0) visit(p, p - 1);
+    if (x < W - 1) visit(p, p + 1);
+    if (p >= W) visit(p, p - W);
+    if (p < n - W) visit(p, p + W);
+  }
+  return own;
+}
+
+/* ---------- 向量化 ---------- */
+// 沿像素邊界追蹤，前景在行進方向右手邊；鞍點右轉，與 4 連通一致
+function traceRings(W, H, mask) {
+  const VW = W + 1, out = new Uint8Array(VW * (H + 1));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x; if (!mask[i]) continue;
+    if (y === 0 || !mask[i - W]) out[y * VW + x] |= 1;
+    if (x === W - 1 || !mask[i + 1]) out[y * VW + x + 1] |= 2;
+    if (y === H - 1 || !mask[i + W]) out[(y + 1) * VW + x + 1] |= 4;
+    if (x === 0 || !mask[i - 1]) out[(y + 1) * VW + x] |= 8;
+  }
+  const orig = out.slice(), DX = [1, 0, -1, 0], DY = [0, 1, 0, -1], BIT = [1, 2, 4, 8], rings = [];
+  for (let v0 = 0; v0 < out.length; v0++) {
+    while (out[v0]) {
+      let d = out[v0] & 1 ? 0 : out[v0] & 2 ? 1 : out[v0] & 4 ? 2 : 3;
+      let v = v0, x = v0 % VW, y = (v0 / VW) | 0, prev = -1;
+      const pts = [];
+      for (;;) {
+        out[v] &= ~BIT[d];
+        if (d !== prev) pts.push(x, y);
+        prev = d; x += DX[d]; y += DY[d]; v = y * VW + x;
+        const o = orig[v], r = (d + 1) & 3, l = (d + 3) & 3;
+        const nd = o & BIT[r] ? r : o & BIT[d] ? d : l;
+        if (!(out[v] & BIT[nd])) break;
+        d = nd;
+      }
+      rings.push(pts);
+    }
+  }
+  return rings;
+}
+
+function simplifyRing(pts, tol) {
+  const m = pts.length / 2;
+  if (m < 4 || tol <= 0) return pts;
+  let far = 0, fd = -1;
+  for (let i = 1; i < m; i++) { const dx = pts[i * 2] - pts[0], dy = pts[i * 2 + 1] - pts[1], d = dx * dx + dy * dy; if (d > fd) { fd = d; far = i; } }
+  const keep = new Uint8Array(m); keep[0] = keep[far] = 1;
+  const t2 = tol * tol, stack = [[0, far], [far, m]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    if (b - a < 2) continue;
+    const ax = pts[a * 2], ay = pts[a * 2 + 1], bi = b % m, bx = pts[bi * 2], by = pts[bi * 2 + 1];
+    const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
+    let md = -1, mi = -1;
+    for (let i = a + 1; i < b; i++) {
+      const px = pts[i * 2] - ax, py = pts[i * 2 + 1] - ay;
+      let d;
+      if (L2 === 0) d = px * px + py * py;
+      else { const c = px * vy - py * vx; d = c * c / L2; }
+      if (d > md) { md = d; mi = i; }
+    }
+    if (md > t2) { keep[mi] = 1; stack.push([a, mi], [mi, b]); }
+  }
+  const out = [];
+  for (let i = 0; i < m; i++) if (keep[i]) out.push(pts[i * 2], pts[i * 2 + 1]);
+  return out;
+}
+
+// 去掉重複點與完全共線點，否則 earcut 會濾掉它們，讓頂面與側牆接不起來
+function cleanRing(p) {
+  let pts = p, changed = true;
+  while (changed && pts.length >= 6) {
+    changed = false;
+    const m = pts.length / 2, out = [];
+    for (let i = 0; i < m; i++) {
+      const a = (i + m - 1) % m, c = (i + 1) % m;
+      const ax = pts[a * 2], ay = pts[a * 2 + 1], bx = pts[i * 2], by = pts[i * 2 + 1], cx = pts[c * 2], cy = pts[c * 2 + 1];
+      const cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx);
+      if ((bx === cx && by === cy) || cross === 0) { changed = true; pts = out.concat(pts.slice((i + 1) * 2)); break; }
+      out.push(bx, by);
+    }
+    if (!changed) pts = out;
+  }
+  return pts;
+}
+
+function ringArea(p) { let s = 0; const m = p.length / 2; for (let i = 0, j = m - 1; i < m; j = i++) s += p[j * 2] * p[i * 2 + 1] - p[i * 2] * p[j * 2 + 1]; return s / 2; }
+function ringBBox(p) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (let i = 0; i < p.length; i += 2) { if (p[i] < x0) x0 = p[i]; if (p[i] > x1) x1 = p[i]; if (p[i + 1] < y0) y0 = p[i + 1]; if (p[i + 1] > y1) y1 = p[i + 1]; } return [x0, y0, x1, y1]; }
+function pointInRing(x, y, p) {
+  let inside = false; const m = p.length / 2;
+  for (let i = 0, j = m - 1; i < m; j = i++) {
+    const xi = p[i * 2], yi = p[i * 2 + 1], xj = p[j * 2], yj = p[j * 2 + 1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function maskToPolys(W, H, mask, tol) {
+  const rings = traceRings(W, H, mask).map(r => cleanRing(simplifyRing(r, tol)))
+    .filter(r => r.length >= 6).map(r => ({ p: r, a: ringArea(r) })).filter(r => Math.abs(r.a) >= 1);
+  if (!rings.length) return [];
+  let big = rings[0]; for (const r of rings) if (Math.abs(r.a) > Math.abs(big.a)) big = r;
+  const sg = Math.sign(big.a);
+  const outers = rings.filter(r => Math.sign(r.a) === sg).map(r => ({ outer: r.p, area: Math.abs(r.a), bb: ringBBox(r.p), holes: [] }))
+    .sort((u, v) => u.area - v.area);
+  for (const h of rings) {
+    if (Math.sign(h.a) === sg) continue;
+    const bb = ringBBox(h.p), x = (h.p[0] + h.p[2]) / 2, y = (h.p[1] + h.p[3]) / 2;
+    const host = outers.find(o => o.bb[0] <= bb[0] && o.bb[1] <= bb[1] && o.bb[2] >= bb[2] && o.bb[3] >= bb[3] && pointInRing(x, y, o.outer));
+    if (host) host.holes.push(h.p);
+  }
+  return outers;
+}
+
+/* ---------- earcut（依 mapbox/earcut 演算法改寫，ISC 授權） ---------- */
+let EC_OUT = null;
+function earcut(data, holeIndices) {
+  const dim = 2, hasHoles = holeIndices && holeIndices.length, outerLen = hasHoles ? holeIndices[0] * dim : data.length;
+  const triangles = [];
+  EC_OUT = triangles;
+  let outerNode = linkedList(data, 0, outerLen, dim, true);
+  if (!outerNode || outerNode.next === outerNode.prev) return triangles;
+  let minX, minY, invSize = 0;
+  if (hasHoles) outerNode = eliminateHoles(data, holeIndices, outerNode, dim);
+  if (data.length > 80 * dim) {
+    minX = Infinity; minY = Infinity; let maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < outerLen; i += dim) { const x = data[i], y = data[i + 1]; if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y; }
+    invSize = Math.max(maxX - minX, maxY - minY); invSize = invSize !== 0 ? 32767 / invSize : 0;
+  }
+  earcutLinked(outerNode, triangles, dim, minX, minY, invSize, 0);
+  return triangles;
+}
+function linkedList(data, start, end, dim, clockwise) {
+  let last;
+  if (clockwise === (signedArea(data, start, end, dim) > 0)) for (let i = start; i < end; i += dim) last = insertNode(i, data[i], data[i + 1], last);
+  else for (let i = end - dim; i >= start; i -= dim) last = insertNode(i, data[i], data[i + 1], last);
+  if (last && equals(last, last.next)) { removeNode(last); last = last.next; }
+  return last;
+}
+function filterPoints(start, end) {
+  if (!start) return start;
+  if (!end) end = start;
+  let p = start, again;
+  do {
+    again = false;
+    if (!p.steiner && (equals(p, p.next) || area(p.prev, p, p.next) === 0)) {
+      // 原版直接丟掉共線點，頂面會少一點而與側牆接不上；補零面積三角形讓 STL 保持封閉
+      if (EC_OUT && !equals(p, p.next) && !equals(p, p.prev)) EC_OUT.push(p.prev.i / 2 | 0, p.i / 2 | 0, p.next.i / 2 | 0);
+      removeNode(p); p = end = p.prev;
+      if (p === p.next) break;
+      again = true;
+    } else p = p.next;
+  } while (again || p !== end);
+  return end;
+}
+function earcutLinked(ear, triangles, dim, minX, minY, invSize, pass) {
+  if (!ear) return;
+  if (!pass && invSize) indexCurve(ear, minX, minY, invSize);
+  let stop = ear;
+  while (ear.prev !== ear.next) {
+    const prev = ear.prev, next = ear.next;
+    if (invSize ? isEarHashed(ear, minX, minY, invSize) : isEar(ear)) {
+      triangles.push(prev.i / dim | 0, ear.i / dim | 0, next.i / dim | 0);
+      removeNode(ear);
+      ear = next.next; stop = next.next;
+      continue;
+    }
+    ear = next;
+    if (ear === stop) {
+      if (!pass) earcutLinked(filterPoints(ear), triangles, dim, minX, minY, invSize, 1);
+      else if (pass === 1) { ear = cureLocalIntersections(filterPoints(ear), triangles, dim); earcutLinked(ear, triangles, dim, minX, minY, invSize, 2); }
+      else if (pass === 2) splitEarcut(ear, triangles, dim, minX, minY, invSize);
+      break;
+    }
+  }
+}
+function isEar(ear) {
+  const a = ear.prev, b = ear, c = ear.next;
+  if (area(a, b, c) >= 0) return false;
+  const ax = a.x, bx = b.x, cx = c.x, ay = a.y, by = b.y, cy = c.y;
+  const x0 = Math.min(ax, bx, cx), y0 = Math.min(ay, by, cy), x1 = Math.max(ax, bx, cx), y1 = Math.max(ay, by, cy);
+  let p = c.next;
+  while (p !== a) {
+    if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 && pointInTriangle(ax, ay, bx, by, cx, cy, p.x, p.y) && area(p.prev, p, p.next) >= 0) return false;
+    p = p.next;
+  }
+  return true;
+}
+function isEarHashed(ear, minX, minY, invSize) {
+  const a = ear.prev, b = ear, c = ear.next;
+  if (area(a, b, c) >= 0) return false;
+  const ax = a.x, bx = b.x, cx = c.x, ay = a.y, by = b.y, cy = c.y;
+  const x0 = Math.min(ax, bx, cx), y0 = Math.min(ay, by, cy), x1 = Math.max(ax, bx, cx), y1 = Math.max(ay, by, cy);
+  const minZ = zOrder(x0, y0, minX, minY, invSize), maxZ = zOrder(x1, y1, minX, minY, invSize);
+  let p = ear.prevZ, n = ear.nextZ;
+  const blocks = q => q !== a && q !== c && q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1 && pointInTriangle(ax, ay, bx, by, cx, cy, q.x, q.y) && area(q.prev, q, q.next) >= 0;
+  while (p && p.z >= minZ && n && n.z <= maxZ) {
+    if (blocks(p)) return false; p = p.prevZ;
+    if (blocks(n)) return false; n = n.nextZ;
+  }
+  while (p && p.z >= minZ) { if (blocks(p)) return false; p = p.prevZ; }
+  while (n && n.z <= maxZ) { if (blocks(n)) return false; n = n.nextZ; }
+  return true;
+}
+function cureLocalIntersections(start, triangles, dim) {
+  let p = start;
+  do {
+    const a = p.prev, b = p.next.next;
+    if (!equals(a, b) && intersects(a, p, p.next, b) && locallyInside(a, b) && locallyInside(b, a)) {
+      triangles.push(a.i / dim | 0, p.i / dim | 0, b.i / dim | 0);
+      removeNode(p); removeNode(p.next);
+      p = start = b;
+    }
+    p = p.next;
+  } while (p !== start);
+  return filterPoints(p);
+}
+function splitEarcut(start, triangles, dim, minX, minY, invSize) {
+  let a = start;
+  do {
+    let b = a.next.next;
+    while (b !== a.prev) {
+      if (a.i !== b.i && isValidDiagonal(a, b)) {
+        let c = splitPolygon(a, b);
+        a = filterPoints(a, a.next); c = filterPoints(c, c.next);
+        earcutLinked(a, triangles, dim, minX, minY, invSize, 0);
+        earcutLinked(c, triangles, dim, minX, minY, invSize, 0);
+        return;
+      }
+      b = b.next;
+    }
+    a = a.next;
+  } while (a !== start);
+}
+function eliminateHoles(data, holeIndices, outerNode, dim) {
+  const queue = [];
+  for (let i = 0; i < holeIndices.length; i++) {
+    const start = holeIndices[i] * dim, end = i < holeIndices.length - 1 ? holeIndices[i + 1] * dim : data.length;
+    const list = linkedList(data, start, end, dim, false);
+    if (!list) continue;
+    if (list === list.next) list.steiner = true;
+    queue.push(getLeftmost(list));
+  }
+  queue.sort((a, b) => a.x - b.x);
+  for (const h of queue) outerNode = eliminateHole(h, outerNode);
+  return outerNode;
+}
+function eliminateHole(hole, outerNode) {
+  const bridge = findHoleBridge(hole, outerNode);
+  if (!bridge) return outerNode;
+  const bridgeReverse = splitPolygon(bridge, hole);
+  filterPoints(bridgeReverse, bridgeReverse.next);
+  return filterPoints(bridge, bridge.next);
+}
+function findHoleBridge(hole, outerNode) {
+  let p = outerNode, qx = -Infinity, m;
+  const hx = hole.x, hy = hole.y;
+  do {
+    if (hy <= p.y && hy >= p.next.y && p.next.y !== p.y) {
+      const x = p.x + (hy - p.y) * (p.next.x - p.x) / (p.next.y - p.y);
+      if (x <= hx && x > qx) { qx = x; m = p.x < p.next.x ? p : p.next; if (x === hx) return m; }
+    }
+    p = p.next;
+  } while (p !== outerNode);
+  if (!m) return null;
+  const stop = m, mx = m.x, my = m.y;
+  let tanMin = Infinity;
+  p = m;
+  do {
+    if (hx >= p.x && p.x >= mx && hx !== p.x && pointInTriangle(hy < my ? hx : qx, hy, mx, my, hy < my ? qx : hx, hy, p.x, p.y)) {
+      const tan = Math.abs(hy - p.y) / (hx - p.x);
+      if (locallyInside(p, hole) && (tan < tanMin || (tan === tanMin && (p.x > m.x || (p.x === m.x && sectorContainsSector(m, p)))))) { m = p; tanMin = tan; }
+    }
+    p = p.next;
+  } while (p !== stop);
+  return m;
+}
+function sectorContainsSector(m, p) { return area(m.prev, m, p.prev) < 0 && area(p.next, m, m.next) < 0; }
+function indexCurve(start, minX, minY, invSize) {
+  let p = start;
+  do { if (p.z === 0) p.z = zOrder(p.x, p.y, minX, minY, invSize); p.prevZ = p.prev; p.nextZ = p.next; p = p.next; } while (p !== start);
+  p.prevZ.nextZ = null; p.prevZ = null;
+  sortLinked(p);
+}
+function sortLinked(list) {
+  let inSize = 1, numMerges;
+  do {
+    let p = list, tail = null; list = null; numMerges = 0;
+    while (p) {
+      numMerges++;
+      let q = p, pSize = 0;
+      for (let i = 0; i < inSize; i++) { pSize++; q = q.nextZ; if (!q) break; }
+      let qSize = inSize;
+      while (pSize > 0 || (qSize > 0 && q)) {
+        let e;
+        if (pSize !== 0 && (qSize === 0 || !q || p.z <= q.z)) { e = p; p = p.nextZ; pSize--; }
+        else { e = q; q = q.nextZ; qSize--; }
+        if (tail) tail.nextZ = e; else list = e;
+        e.prevZ = tail; tail = e;
+      }
+      p = q;
+    }
+    tail.nextZ = null;
+    inSize *= 2;
+  } while (numMerges > 1);
+  return list;
+}
+function zOrder(x, y, minX, minY, invSize) {
+  x = (x - minX) * invSize | 0; y = (y - minY) * invSize | 0;
+  x = (x | (x << 8)) & 0x00FF00FF; x = (x | (x << 4)) & 0x0F0F0F0F; x = (x | (x << 2)) & 0x33333333; x = (x | (x << 1)) & 0x55555555;
+  y = (y | (y << 8)) & 0x00FF00FF; y = (y | (y << 4)) & 0x0F0F0F0F; y = (y | (y << 2)) & 0x33333333; y = (y | (y << 1)) & 0x55555555;
+  return x | (y << 1);
+}
+function getLeftmost(start) { let p = start, l = start; do { if (p.x < l.x || (p.x === l.x && p.y < l.y)) l = p; p = p.next; } while (p !== start); return l; }
+function pointInTriangle(ax, ay, bx, by, cx, cy, px, py) {
+  return (cx - px) * (ay - py) >= (ax - px) * (cy - py) && (ax - px) * (by - py) >= (bx - px) * (ay - py) && (bx - px) * (cy - py) >= (cx - px) * (by - py);
+}
+function isValidDiagonal(a, b) {
+  return a.next.i !== b.i && a.prev.i !== b.i && !intersectsPolygon(a, b) &&
+    ((locallyInside(a, b) && locallyInside(b, a) && middleInside(a, b) && (area(a.prev, a, b.prev) || area(a, b.prev, b))) ||
+      (equals(a, b) && area(a.prev, a, a.next) > 0 && area(b.prev, b, b.next) > 0));
+}
+function area(p, q, r) { return (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y); }
+function equals(p1, p2) { return p1.x === p2.x && p1.y === p2.y; }
+function sign(v) { return v > 0 ? 1 : v < 0 ? -1 : 0; }
+function onSegment(p, q, r) { return q.x <= Math.max(p.x, r.x) && q.x >= Math.min(p.x, r.x) && q.y <= Math.max(p.y, r.y) && q.y >= Math.min(p.y, r.y); }
+function intersects(p1, q1, p2, q2) {
+  const o1 = sign(area(p1, q1, p2)), o2 = sign(area(p1, q1, q2)), o3 = sign(area(p2, q2, p1)), o4 = sign(area(p2, q2, q1));
+  if (o1 !== o2 && o3 !== o4) return true;
+  if (o1 === 0 && onSegment(p1, p2, q1)) return true;
+  if (o2 === 0 && onSegment(p1, q2, q1)) return true;
+  if (o3 === 0 && onSegment(p2, p1, q2)) return true;
+  if (o4 === 0 && onSegment(p2, q1, q2)) return true;
+  return false;
+}
+function intersectsPolygon(a, b) {
+  let p = a;
+  do {
+    if (p.i !== a.i && p.next.i !== a.i && p.i !== b.i && p.next.i !== b.i && intersects(p, p.next, a, b)) return true;
+    p = p.next;
+  } while (p !== a);
+  return false;
+}
+function locallyInside(a, b) {
+  return area(a.prev, a, a.next) < 0 ? area(a, b, a.next) >= 0 && area(a, a.prev, b) >= 0 : area(a, b, a.prev) < 0 || area(a, a.next, b) < 0;
+}
+function middleInside(a, b) {
+  let p = a, inside = false;
+  const px = (a.x + b.x) / 2, py = (a.y + b.y) / 2;
+  do {
+    if (((p.y > py) !== (p.next.y > py)) && p.next.y !== p.y && (px < (p.next.x - p.x) * (py - p.y) / (p.next.y - p.y) + p.x)) inside = !inside;
+    p = p.next;
+  } while (p !== a);
+  return inside;
+}
+function splitPolygon(a, b) {
+  const a2 = new ENode(a.i, a.x, a.y), b2 = new ENode(b.i, b.x, b.y), an = a.next, bp = b.prev;
+  a.next = b; b.prev = a; a2.next = an; an.prev = a2; b2.next = a2; a2.prev = b2; bp.next = b2; b2.prev = bp;
+  return b2;
+}
+function insertNode(i, x, y, last) {
+  const p = new ENode(i, x, y);
+  if (!last) { p.prev = p; p.next = p; } else { p.next = last.next; p.prev = last; last.next.prev = p; last.next = p; }
+  return p;
+}
+function removeNode(p) {
+  p.next.prev = p.prev; p.prev.next = p.next;
+  if (p.prevZ) p.prevZ.nextZ = p.nextZ;
+  if (p.nextZ) p.nextZ.prevZ = p.prevZ;
+}
+function ENode(i, x, y) { this.i = i; this.x = x; this.y = y; this.prev = null; this.next = null; this.z = 0; this.prevZ = null; this.nextZ = null; this.steiner = false; }
+function signedArea(data, start, end, dim) {
+  let sum = 0;
+  for (let i = start, j = end - dim; i < end; i += dim) { sum += (data[j] - data[i]) * (data[i + 1] + data[j + 1]); j = i; }
+  return sum;
+}
+
+/* ---------- 輸出：SVG / STL / ZIP ---------- */
+// ox/oy：該層左上角在整張畫布的像素位置，SVG 以該層自己的外緣為原點
+function polysToSVG(polys, ppm, ox, oy, wMm, hMm, color) {
+  const fx = v => ((v - ox) / ppm).toFixed(2), fy = v => ((v - oy) / ppm).toFixed(2);
+  let d = '';
+  for (const P of polys) for (const r of [P.outer, ...P.holes]) {
+    d += 'M' + fx(r[0]) + ' ' + fy(r[1]);
+    for (let i = 2; i < r.length; i += 2) d += 'L' + fx(r[i]) + ' ' + fy(r[i + 1]);
+    d += 'Z';
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wMm}mm" height="${hMm}mm" viewBox="0 0 ${wMm} ${hMm}">\n<path fill="${color}" fill-rule="evenodd" d="${d}"/>\n</svg>\n`;
+}
+
+// 轉成 mm、y 軸朝上；外圈逆時針、洞順時針，側牆法向量因此朝外
+function polysToSTL(polys, ppm, Hpx, z0, z1) {
+  const T = [];
+  const tri = (a, b, c) => T.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  for (const P of polys) {
+    const rings = [P.outer, ...P.holes].map((r, k) => {
+      const out = [];
+      for (let i = 0; i < r.length; i += 2) out.push(r[i] / ppm, (Hpx - r[i + 1]) / ppm);
+      const a = ringArea(out);
+      if ((k === 0) !== (a > 0)) { const rev = []; for (let i = out.length - 2; i >= 0; i -= 2) rev.push(out[i], out[i + 1]); return rev; }
+      return out;
+    });
+    const data = [], holeIdx = [];
+    rings.forEach((r, k) => { if (k) holeIdx.push(data.length / 2); data.push(...r); });
+    const idx = earcut(data, holeIdx);
+    // earcut 輸出方向一致；以第一個非零面積三角形決定整組是否翻轉（零面積三角形無法自行判斷）
+    const crs = t => { const a = idx[t], b = idx[t + 1], c = idx[t + 2]; return (data[b * 2] - data[a * 2]) * (data[c * 2 + 1] - data[a * 2 + 1]) - (data[b * 2 + 1] - data[a * 2 + 1]) * (data[c * 2] - data[a * 2]); };
+    let flip = false;
+    for (let t = 0; t < idx.length; t += 3) { const c = crs(t); if (c) { flip = c < 0; break; } }
+    for (let t = 0; t < idx.length; t += 3) {
+      let a = idx[t], b = idx[t + 1], c = idx[t + 2];
+      if (flip) [b, c] = [c, b];
+      const A = [data[a * 2], data[a * 2 + 1]], B = [data[b * 2], data[b * 2 + 1]], C = [data[c * 2], data[c * 2 + 1]];
+      tri([...A, z1], [...B, z1], [...C, z1]);
+      tri([...A, z0], [...C, z0], [...B, z0]);
+    }
+    for (const r of rings) {
+      const m = r.length / 2;
+      for (let i = 0; i < m; i++) {
+        const j = (i + 1) % m, ax = r[i * 2], ay = r[i * 2 + 1], bx = r[j * 2], by = r[j * 2 + 1];
+        tri([ax, ay, z0], [bx, by, z0], [bx, by, z1]);
+        tri([ax, ay, z0], [bx, by, z1], [ax, ay, z1]);
+      }
+    }
+  }
+  const nt = T.length / 9, buf = new ArrayBuffer(84 + nt * 50), dv = new DataView(buf);
+  const head = 'stained-glass layer';
+  for (let i = 0; i < head.length; i++) dv.setUint8(i, head.charCodeAt(i));
+  dv.setUint32(80, nt, true);
+  let o = 84;
+  for (let t = 0; t < nt; t++) {
+    const v = T.slice(t * 9, t * 9 + 9);
+    const ux = v[3] - v[0], uy = v[4] - v[1], uz = v[5] - v[2], wx = v[6] - v[0], wy = v[7] - v[1], wz = v[8] - v[2];
+    let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const L = Math.hypot(nx, ny, nz) || 1;
+    dv.setFloat32(o, nx / L, true); dv.setFloat32(o + 4, ny / L, true); dv.setFloat32(o + 8, nz / L, true); o += 12;
+    for (let k = 0; k < 9; k++) { dv.setFloat32(o, v[k], true); o += 4; }
+    dv.setUint16(o, 0, true); o += 2;
+  }
+  return { buf, triangles: nt };
+}
+
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], central = [], now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true); lh.setUint32(14, crc, true);
+    lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+    parts.push(lh.buffer, name, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+    ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true); ch.setUint32(16, crc, true);
+    ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true);
+    ch.setUint32(42, offset, true);
+    central.push(ch.buffer, name);
+    offset += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((s, b) => s + b.byteLength, 0);
+  const eo = new DataView(new ArrayBuffer(22));
+  eo.setUint32(0, 0x06054b50, true); eo.setUint16(8, files.length, true); eo.setUint16(10, files.length, true);
+  eo.setUint32(12, cdSize, true); eo.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, eo.buffer], { type: 'application/zip' });
+}
+
+/* ---------- 主流程 ---------- */
+function clearOutputs() {
+  S.urls.forEach(u => URL.revokeObjectURL(u)); S.urls = [];
+  $('files').innerHTML = ''; $('layers').innerHTML = ''; $('stats').innerHTML = '';
+  $('btnZip').disabled = true;
+}
+
+async function generate() {
+  if (!S.palette.some(p => p.line)) { status('至少要勾一個顏色當「線」（黑框線）。', true); return; }
+  if (S.palette.every(p => p.line)) { status('全部顏色都勾成線了，至少留一個色塊顏色。', true); return; }
+  const t0 = performance.now();
+  status('準備影像…'); await tick();
+  const G = geom();
+  if (!G.ok) { status('畫框尺寸不合理，請檢查左側尺寸欄位。', true); return; }
+  prepare(); if (!S.labels) assignLabels();
+  const { W, H, ppm } = G, n = W * H;
+  // 圖案區以外全是黑框
+  const line = new Uint8Array(n).fill(1), col = new Uint8Array(n).fill(255);
+  for (let y = 0; y < G.AH; y++) for (let x = 0; x < G.AW; x++) {
+    const i = (y + G.ay) * W + x + G.ax, l = S.labels[y * G.AW + x];
+    if (!S.palette[l].line) { line[i] = 0; col[i] = l; }
+  }
+  // 色層的框：色層外緣與圖案區之間那一圈
+  const frame = new Uint8Array(n);
+  for (let y = G.cy; y < G.cy + G.CH; y++) for (let x = G.cx; x < G.cx + G.CW; x++)
+    if (x < G.ax || y < G.ay || x >= G.ax + G.AW || y >= G.ay + G.AH) frame[y * W + x] = 1;
+
+  status('清理小色塊與雜點…'); await tick();
+  const minColPx = num('minColor') * ppm * ppm;
+  removeSmallColors(W, H, line, col, minColPx);
+  {
+    const key = new Uint8Array(n); for (let i = 0; i < n; i++) key[i] = line[i] ? 0 : 255;
+    const { comp, sizes } = components(W, H, key), minSpeck = num('speck') * ppm * ppm;
+    for (let i = 0; i < n; i++) if (line[i] && sizes[comp[i]] < minSpeck) { line[i] = 0; col[i] = 254; }
+    fillUnassigned(W, H, line, col);
+  }
+
+  const rMin = num('minW') * ppm / 2;
+  if (rMin >= 0.5) {
+    status('保證黑線最小線寬…'); await tick();
+    stampDisk(W, H, skeleton(W, H, line), rMin, line);
+    for (let i = 0; i < n; i++) if (line[i]) col[i] = 255;
+    removeSmallColors(W, H, line, col, minColPx);
+  }
+
+  status('檢查黑線連通並補橋…'); await tick();
+  const con = connectLines(W, H, line, Math.max(0.5, num('bridgeW') * ppm / 2));
+  for (let i = 0; i < n; i++) if (line[i]) col[i] = 255;
+  removeSmallColors(W, H, line, col, minColPx);
+
+  // 補完再驗一次：只剩一塊才算可列印
+  const ck = new Uint8Array(n); for (let i = 0; i < n; i++) ck[i] = line[i] ? 0 : 255;
+  const lineParts = components(W, H, ck).count;
+
+  status('色塊外擴…'); await tick();
+  const own = expandColors(W, H, line, col, Math.round(num('expand') * ppm));
+
+  const tB = num('tBlack'), tC = num('tColor'), stack = $('stackZ').checked;
+  const layers = [];
+  layers.push({ name: S.palette.find(p => p.line).name || '黑框線', rgb: [20, 20, 20], mask: line, z0: stack ? tC : 0, z1: stack ? tC + tB : tB, isLine: true,
+    ox: 0, oy: 0, wMm: G.blackW, hMm: G.blackH });
+  const withFrame = $('colorFrame').checked;
+  S.palette.forEach((p, k) => {
+    if (p.line) return;
+    const mask = new Uint8Array(n); let any = 0;
+    for (let i = 0; i < n; i++) if (own[i] === k || (withFrame && frame[i])) { mask[i] = 1; any++; }
+    if (any) layers.push({ name: p.name, rgb: p.rgb, mask, z0: 0, z1: tC, ox: G.cx, oy: G.cy, wMm: G.colW, hMm: G.colH });
+  });
+
+  const tol = num('tol');
+  for (let li = 0; li < layers.length; li++) {
+    const L = layers[li];
+    status(`向量化與建模：${L.name}（${li + 1}/${layers.length}）…`); await tick();
+    L.polys = maskToPolys(W, H, L.mask, tol);
+    L.svg = polysToSVG(L.polys, ppm, L.ox, L.oy, L.wMm, L.hMm, hex(L.rgb));
+    const st = polysToSTL(L.polys, ppm, H, L.z0, L.z1);
+    L.stl = st.buf; L.triangles = st.triangles;
+    L.verts = L.polys.reduce((s, P) => s + [P.outer, ...P.holes].reduce((u, r) => u + r.length / 2, 0), 0);
+    L.visible = true;
+  }
+  S.result = { layers, line, bridge: con.bridge, con, lineParts, W, H, G };
+  renderOutputs();
+  drawPreview();
+  const sec = ((performance.now() - t0) / 1000).toFixed(1);
+  const msg = `完成（${sec} 秒）。黑線原有 ${con.islands + 1} 塊，補了 ${con.bridges} 座連接橋（預覽中洋紅色）；目前黑線 ${lineParts} 塊${lineParts === 1 ? '，全部相連。' : '，仍未完全相連！'}`;
+  status(msg, lineParts !== 1);
+}
+$('btnGen').onclick = async () => {
+  $('btnGen').disabled = true;
+  try { await generate(); } catch (e) { status('產生失敗：' + e.message, true); console.error(e); }
+  $('btnGen').disabled = false;
+};
+
+function fileBase(i, L) { return String(i + 1).padStart(2, '0') + '_' + L.name + (L.isLine ? '' : '_' + hex(L.rgb).slice(1)); }
+
+function renderOutputs() {
+  clearOutputs();
+  const R = S.result;
+  const files = $('files');
+  R.layers.forEach((L, i) => {
+    const base = fileBase(i, L);
+    for (const [ext, data, type] of [['svg', L.svg, 'image/svg+xml'], ['stl', L.stl, 'model/stl']]) {
+      const u = URL.createObjectURL(new Blob([data], { type })); S.urls.push(u);
+      const a = document.createElement('a'); a.href = u; a.download = base + '.' + ext; a.textContent = base + '.' + ext;
+      files.append(a);
+    }
+  });
+  $('btnZip').disabled = false;
+
+  const lay = $('layers'); lay.innerHTML = '顯示：';
+  R.layers.forEach(L => {
+    const lb = document.createElement('label'), cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = L.visible; cb.onchange = () => { L.visible = cb.checked; drawPreview(); };
+    const chip = document.createElement('span'); chip.className = 'chip'; chip.style.background = hex(L.rgb);
+    lb.append(cb, ' ', chip, ' ' + L.name); lay.append(lb);
+  });
+  const lb = document.createElement('label'), cb = document.createElement('input');
+  cb.type = 'checkbox'; cb.id = 'showBridge'; cb.checked = true; cb.onchange = drawPreview;
+  lb.append(cb, ' 標示連接橋'); lay.append(lb);
+
+  const kb = b => (b / 1024 / 1024).toFixed(2) + ' MB';
+  let h = '<table class="stats"><tr><th>圖層</th><th>片數</th><th>頂點</th><th>STL 三角形</th><th>STL 大小</th><th>Z (mm)</th></tr>';
+  R.layers.forEach(L => {
+    h += `<tr><td><span class="chip" style="background:${hex(L.rgb)}"></span> ${L.name}</td><td>${L.polys.length}</td><td>${L.verts}</td><td>${L.triangles}</td><td>${kb(L.stl.byteLength)}</td><td>${L.z0}–${L.z1}</td></tr>`;
+  });
+  const g = R.G, f = v => +v.toFixed(2);
+  h += `</table><div class="hint">黑框層 ${f(g.blackW)}×${f(g.blackH)} mm（開口 ${f(g.artW)}×${f(g.artH)} mm）；色層 ${f(g.colW)}×${f(g.colH)} mm。黑層「片數」應為 1（全部相連）。STL 保留整張畫布座標，一起匯入切片軟體時會自動對齊。</div>`;
+  $('stats').innerHTML = h;
+}
+
+$('btnZip').onclick = () => {
+  const R = S.result; if (!R) return;
+  const enc = new TextEncoder(), files = [];
+  R.layers.forEach((L, i) => {
+    const base = fileBase(i, L);
+    files.push({ name: base + '.svg', data: enc.encode(L.svg) }, { name: base + '.stl', data: new Uint8Array(L.stl) });
+  });
+  const u = URL.createObjectURL(makeZip(files));
+  const a = document.createElement('a'); a.href = u; a.download = `彩色玻璃_${num('outW')}x${num('outH')}mm畫框.zip`; a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 10000);
+};
+
+function drawPreview() {
+  if (!S.W) return;
+  const R = S.result, cv = $('preview'), W = R ? R.W : S.W, H = R ? R.H : S.H; cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), id = g.createImageData(W, H), d = id.data, n = W * H;
+  if (R) {
+    const showB = $('showBridge') ? $('showBridge').checked : true, black = R.layers[0], cols = R.layers.slice(1).filter(L => L.visible);
+    for (let i = 0; i < n; i++) {
+      let rgb = null;
+      if (black.visible && black.mask[i]) rgb = showB && R.bridge[i] ? [230, 0, 200] : black.rgb;
+      else for (const L of cols) if (L.mask[i]) { rgb = L.rgb; break; }
+      if (rgb) { d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; d[i * 4 + 3] = 255; }
+    }
+  } else if (S.labels) {
+    for (let i = 0; i < n; i++) {
+      const p = S.palette[S.labels[i]], rgb = p.line ? [20, 20, 20] : p.rgb;
+      d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; d[i * 4 + 3] = 255;
+    }
+  }
+  g.putImageData(id, 0, 0);
+}
+</script>
+</body>
+</html>

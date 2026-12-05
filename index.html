@@ -60,11 +60,12 @@ table.stats td,table.stats th{border:1px solid #ccc;padding:2px 6px;text-align:l
     <label class="row">連接橋寬 (mm)<input type="number" id="bridgeW" value="1.5" min="0.2" step="0.1"></label>
     <label class="row">移除線條雜點 &lt; (mm²)<input type="number" id="speck" value="0.3" min="0" step="0.1"></label>
     <label class="row">小色塊併入鄰色 &lt; (mm²)<input type="number" id="minColor" value="1" min="0" step="0.5"></label>
+    <label class="row" title="被其他顏色整塊包住、碰不到黑線的色塊：小於此面積併入周圍色，大於則自動描黑邊">沒碰黑線的色塊 &lt; 此值併入周圍色 (mm²)<input type="number" id="isoMerge" value="20" min="0" step="1"></label>
     <label class="row">色塊外擴到黑線下 (mm)<input type="number" id="expand" value="0.4" min="0" step="0.1"></label>
     <label class="row">黑層厚 (mm)<input type="number" id="tBlack" value="1" min="0.2" step="0.2"></label>
     <label class="row">色層厚 (mm)<input type="number" id="tColor" value="1" min="0.2" step="0.2"></label>
     <label class="row">輪廓簡化容差 (px)<input type="number" id="tol" value="0.6" min="0" step="0.1"></label>
-    <label class="row"><span><input type="checkbox" id="colorFrame" checked> 各色層含往內加的框（色塊連在框上）</span></label>
+    <label class="row"><span><input type="checkbox" id="colorFrame" checked> 各色層含黑線區域（整片相連不脫落）</span></label>
     <label class="row"><span><input type="checkbox" id="stackZ" checked> STL 依疊放高度擺（色層在下、黑層在上）</span></label>
     <button class="primary" id="btnGen" disabled>產生圖層</button>
   </fieldset>
@@ -404,6 +405,37 @@ function stampDisk(W, H, src, r, dst) {
       if (xx >= 0 && yy >= 0 && xx < W && yy < H) dst[yy * W + xx] = 1;
     }
   }
+}
+
+// 色層要含黑線才能整片相連；整塊被別色包住、碰不到黑線的色塊會變成掉落的孤島。
+// 小的併入周圍色，大的沿內緣描黑邊（之後由 connectLines 把黑邊接回主線）
+function fixIsolatedColors(W, H, line, col, mergePx, r) {
+  const n = W * H, total = { merged: 0, outlined: 0 };
+  for (let round = 0; round < 3; round++) {
+    const { comp, sizes, count } = components(W, H, col), touch = new Uint8Array(count);
+    for (let p = 0; p < n; p++) {
+      if (col[p] === 255) continue;
+      const x = p % W;
+      if ((x > 0 && line[p - 1]) || (x < W - 1 && line[p + 1]) || (p >= W && line[p - W]) || (p < n - W && line[p + W])) touch[comp[p]] = 1;
+    }
+    const merge = new Uint8Array(count), edge = new Uint8Array(n);
+    let any = 0;
+    for (let c = 0; c < count; c++) if (!touch[c]) { merge[c] = sizes[c] < mergePx ? 1 : 2; any++; if (merge[c] === 1) total.merged++; else total.outlined++; }
+    if (!any) break;
+    for (let p = 0; p < n; p++) {
+      if (col[p] === 255) continue;
+      const m = merge[comp[p]];
+      if (m === 1) col[p] = 254;
+      else if (m === 2) {
+        const x = p % W, v = col[p];
+        if ((x > 0 && col[p - 1] !== v) || (x < W - 1 && col[p + 1] !== v) || (p >= W && col[p - W] !== v) || (p < n - W && col[p + W] !== v)) edge[p] = 1;
+      }
+    }
+    fillUnassigned(W, H, line, col);
+    stampDisk(W, H, edge, r, line);
+    for (let p = 0; p < n; p++) if (line[p]) col[p] = 255;
+  }
+  return total;
 }
 
 // 黑線連通：所有線段同時向外 BFS，碰頭處即候選橋；以 Kruskal 取最短的一組把全部接成一塊
@@ -972,6 +1004,10 @@ async function generate() {
     removeSmallColors(W, H, line, col, minColPx);
   }
 
+  status('處理沒碰到黑線的色塊…'); await tick();
+  const iso = fixIsolatedColors(W, H, line, col, num('isoMerge') * ppm * ppm, Math.max(0.5, rMin));
+  removeSmallColors(W, H, line, col, minColPx);
+
   status('檢查黑線連通並補橋…'); await tick();
   const con = connectLines(W, H, line, Math.max(0.5, num('bridgeW') * ppm / 2));
   for (let i = 0; i < n; i++) if (line[i]) col[i] = 255;
@@ -992,7 +1028,12 @@ async function generate() {
   S.palette.forEach((p, k) => {
     if (p.line) return;
     const mask = new Uint8Array(n); let any = 0;
-    for (let i = 0; i < n; i++) if (own[i] === k || (withFrame && frame[i])) { mask[i] = 1; any++; }
+    // 勾選時：色塊＋色層外緣內的全部黑線（黑線已全部相連，色層因此是一整片）；未勾：只有色塊
+    for (let i = 0; i < n; i++) {
+      const x = i % W, y = (i / W) | 0;
+      const inCol = x >= G.cx && y >= G.cy && x < G.cx + G.CW && y < G.cy + G.CH;
+      if (own[i] === k || (withFrame && inCol && (line[i] || frame[i]))) { mask[i] = 1; any++; }
+    }
     if (any) layers.push({ name: p.name, rgb: p.rgb, mask, z0: 0, z1: tC, ox: G.cx, oy: G.cy, wMm: G.colW, hMm: G.colH });
   });
 
@@ -1011,7 +1052,7 @@ async function generate() {
   renderOutputs();
   drawPreview();
   const sec = ((performance.now() - t0) / 1000).toFixed(1);
-  const msg = `完成（${sec} 秒）。黑線原有 ${con.islands + 1} 塊，補了 ${con.bridges} 座連接橋（預覽中洋紅色）；目前黑線 ${lineParts} 塊${lineParts === 1 ? '，全部相連。' : '，仍未完全相連！'}`;
+  const msg = `完成（${sec} 秒）。黑線原有 ${con.islands + 1} 塊，補了 ${con.bridges} 座連接橋（預覽中洋紅色）；目前黑線 ${lineParts} 塊${lineParts === 1 ? '，全部相連。' : '，仍未完全相連！'}\n沒碰到黑線的色塊：${iso.merged} 塊併入周圍色、${iso.outlined} 塊描了黑邊。`;
   status(msg, lineParts !== 1);
 }
 $('btnGen').onclick = async () => {
@@ -1053,7 +1094,7 @@ function renderOutputs() {
     h += `<tr><td><span class="chip" style="background:${hex(L.rgb)}"></span> ${L.name}</td><td>${L.polys.length}</td><td>${L.verts}</td><td>${L.triangles}</td><td>${kb(L.stl.byteLength)}</td><td>${L.z0}–${L.z1}</td></tr>`;
   });
   const g = R.G, f = v => +v.toFixed(2);
-  h += `</table><div class="hint">黑框層 ${f(g.blackW)}×${f(g.blackH)} mm（開口 ${f(g.artW)}×${f(g.artH)} mm）；色層 ${f(g.colW)}×${f(g.colH)} mm。黑層「片數」應為 1（全部相連）。STL 保留整張畫布座標，一起匯入切片軟體時會自動對齊。</div>`;
+  h += `</table><div class="hint">黑框層 ${f(g.blackW)}×${f(g.blackH)} mm（開口 ${f(g.artW)}×${f(g.artH)} mm）；色層 ${f(g.colW)}×${f(g.colH)} mm。黑層「片數」應為 1（全部相連）；勾「各色層含黑線區域」時，各色層也應為 1 片。STL 保留整張畫布座標，一起匯入切片軟體時會自動對齊。</div>`;
   $('stats').innerHTML = h;
 }
 

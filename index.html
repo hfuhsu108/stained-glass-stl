@@ -5,84 +5,154 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>彩色玻璃 STL 產生器</title>
 <style>
-body{margin:0;font:14px/1.5 system-ui,"Microsoft JhengHei",sans-serif;color:#222;background:#f4f4f4;display:flex;height:100vh}
-#side{width:330px;flex:none;overflow:auto;padding:8px 12px;background:#fff;border-right:1px solid #ccc;box-sizing:border-box}
-#main{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
-fieldset{border:1px solid #ccc;margin:0 0 8px;padding:4px 8px 8px}
-legend{font-weight:bold}
-label.row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:2px 0}
-label.row input[type=number]{width:72px}
-label.row input[type=range]{width:140px}
-button{padding:4px 10px;margin:4px 4px 0 0;border:1px solid #888;background:#eee;border-radius:3px;cursor:pointer;font:inherit}
-button.primary{background:#1565c0;color:#fff;border-color:#1565c0}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 system-ui,"Microsoft JhengHei",sans-serif;color:#1f2933;background:#eef1f4;height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px 24px;padding:0 20px;background:#fff;border-bottom:1px solid #d9dee4;flex:none}
+h1{margin:0;padding:12px 0 10px;font-size:18px}
+#steps{display:flex;flex-wrap:wrap}
+#steps button{font:inherit;padding:10px 14px;background:none;border:0;border-bottom:3px solid transparent;color:#52606d;cursor:pointer}
+#steps button.on{color:#1f2933;font-weight:700;border-bottom-color:#1d5fbf}
+#steps button.done{color:#1f7a4d}
+#steps button:disabled{color:#b0b8c1;cursor:default}
+#app{flex:1;min-height:0;display:flex;gap:12px;padding:12px}
+#side{width:310px;flex:none;display:flex;flex-direction:column;background:#fff;border:1px solid #d9dee4;border-radius:8px;min-height:0}
+#side .body{flex:1;overflow:auto;padding:14px 16px}
+#side h2{margin:0 0 10px;font-size:16px}
+#side .nav{display:flex;gap:8px;padding:10px 16px;border-top:1px solid #eef1f4}
+#side .nav .grow{flex:1}
+.step{display:none}
+.step.on{display:block}
+#main{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;min-height:0}
+#toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#toolbar .grow{flex:1}
+#views button.on{background:#1d5fbf;color:#fff;border-color:#1d5fbf}
+#canvasWrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#dfe3e8;border-radius:8px;padding:12px;overflow:hidden}
+#preview{display:block;max-width:100%;max-height:100%;background:#fff;box-shadow:0 0 0 1px #b8c0c9}
+#preview.drag{cursor:grab}
+#caption{font-size:13px;color:#52606d}
+#status{font-size:13px;white-space:pre-wrap;background:#fff;border:1px solid #d9dee4;border-radius:6px;padding:6px 10px;min-height:34px}
+#status.err{color:#c62828;border-color:#f0b4b4}
+#right{width:280px;flex:none;background:#fff;border:1px solid #d9dee4;border-radius:8px;padding:14px 12px;overflow:auto}
+#right h2{margin:0 0 8px;font-size:16px}
+label.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+label.row input[type=number]{width:76px;padding:4px 6px;border:1px solid #c3cad2;border-radius:5px;font:inherit}
+label.row input[type=range]{width:150px}
+label.chk{display:flex;gap:6px;align-items:flex-start;margin:6px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.grid2 label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:#52606d}
+.grid2 input{width:100%;min-width:0;padding:5px 8px;border:1px solid #c3cad2;border-radius:5px;font:inherit;color:#1f2933}
+button{font:inherit;padding:6px 12px;border:1px solid #c3cad2;background:#fff;border-radius:6px;cursor:pointer;color:#1f2933}
+button.primary{background:#1d5fbf;color:#fff;border-color:#1d5fbf;font-weight:500}
+button.go{background:#1f7a4d;color:#fff;border-color:#1f7a4d;font-weight:500}
 button:disabled{opacity:.5;cursor:default}
-#status{font-size:13px;white-space:pre-wrap}
-#status.err{color:#c62828}
-.sw{display:grid;grid-template-columns:30px 1fr auto;gap:4px;align-items:center;margin:2px 0}
-.sw input[type=color]{width:30px;height:22px;padding:0;border:1px solid #999}
-.sw input[type=text]{width:100%;box-sizing:border-box}
-#canvasWrap{background:repeating-conic-gradient(#bbb 0 25%,#ddd 0 50%) 0 0/16px 16px;align-self:flex-start;max-width:100%}
-#preview{display:block;max-width:100%;max-height:calc(100vh - 120px)}
-#layers label{margin-right:12px;white-space:nowrap}
-table.stats{border-collapse:collapse;font-size:13px;background:#fff}
-table.stats td,table.stats th{border:1px solid #ccc;padding:2px 6px;text-align:left}
-.hint{font-size:12px;color:#666}
-.chip{display:inline-block;width:12px;height:12px;border:1px solid #666;vertical-align:-1px}
-#files a{display:block;font-size:13px}
+.drop{display:block;padding:14px;border:2px dashed #aab4be;border-radius:8px;color:#52606d;text-align:center;cursor:pointer;margin-bottom:8px}
+.drop input{display:none}
+.box{font-size:12px;color:#52606d;background:#f4f6f8;padding:8px 10px;border-radius:5px;margin:8px 0}
+.hint{font-size:12px;color:#52606d}
+.sw{display:grid;grid-template-columns:30px 1fr auto;gap:6px;align-items:center;margin:4px 0}
+.sw input[type=color]{width:30px;height:24px;padding:0;border:1px solid #9aa5b1}
+.sw input[type=text]{width:100%;padding:3px 6px;border:1px solid #c3cad2;border-radius:4px;font:inherit}
+.sw label{font-size:12px;white-space:nowrap}
+details{margin-top:10px}
+summary{cursor:pointer;color:#1d5fbf}
+.chip{display:inline-block;width:14px;height:14px;border:1px solid #9aa5b1;border-radius:3px;flex:none}
+.lay{display:flex;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid #eef1f4;font-size:13px}
+.lay .nm{flex:1;min-width:0}
+.lay .meta{display:block;font-size:12px;color:#52606d}
+.lay .bad{color:#c62828;font-weight:700}
+.lay a{font-size:12px;color:#1d5fbf}
+.ok{color:#1f7a4d;font-weight:700}
+.err{color:#c62828}
 </style>
 </head>
 <body>
-<div id="side">
-  <fieldset><legend>1. 圖片與畫框</legend>
-    <input type="file" id="file" accept="image/*">
-    <div class="hint">也可以把圖片拖進右側預覽區</div>
-    <label class="row">畫框外尺寸 寬 (mm)<input type="number" id="outW" value="170" min="10" step="1"></label>
-    <label class="row">畫框外尺寸 高 (mm)<input type="number" id="outH" value="220" min="10" step="1"></label>
-    <label class="row">正面內尺寸 寬 (mm)<input type="number" id="inW" value="139" min="10" step="1"></label>
-    <label class="row">正面內尺寸 高 (mm)<input type="number" id="inH" value="189" min="10" step="1"></label>
-    <label class="row">黑框往外加 (mm)<input type="number" id="padOut" value="2" min="0" step="0.5"></label>
-    <label class="row">往內加的框 (mm)<input type="number" id="padIn" value="2" min="0.5" step="0.5"></label>
-    <div class="hint" id="dims"></div>
-    <label class="row">解析度 (px/mm)<input type="number" id="ppm" value="8" min="2" max="20" step="1"></label>
-    <label class="row">裁切左右<input type="range" id="cropX" min="0" max="100" value="50"></label>
-    <label class="row">裁切上下<input type="range" id="cropY" min="0" max="100" value="50"></label>
-  </fieldset>
+<header>
+  <h1>彩色玻璃 STL 產生器</h1>
+  <nav id="steps" aria-label="步驟"></nav>
+</header>
+<div id="app">
+<aside id="side">
+  <div class="body">
+    <section class="step" data-step="0">
+      <h2>畫框尺寸</h2>
+      <div class="grid2">
+        <label>畫框外尺寸 寬 mm<input type="number" id="outW" value="170" min="10" step="1"></label>
+        <label>畫框外尺寸 高 mm<input type="number" id="outH" value="220" min="10" step="1"></label>
+        <label>正面內尺寸 寬 mm<input type="number" id="inW" value="139" min="10" step="1"></label>
+        <label>正面內尺寸 高 mm<input type="number" id="inH" value="189" min="10" step="1"></label>
+        <label>黑框往外加 mm<input type="number" id="padOut" value="2" min="0" step="0.5"></label>
+        <label>往內加的框 mm<input type="number" id="padIn" value="2" min="0.5" step="0.5"></label>
+      </div>
+      <div class="box" id="dims"></div>
+      <label class="row">解析度 (px/mm)<input type="number" id="ppm" value="8" min="2" max="20" step="1"></label>
+      <div class="hint">預覽：深色是黑框層，虛線是色層外緣，白色是圖案區。解析度越高越細、計算越久。</div>
+    </section>
 
-  <fieldset><legend>2. 分色</legend>
-    <label class="row">顏色數（含黑線）<input type="number" id="k" value="8" min="2" max="16"></label>
-    <label class="row"><span><input type="checkbox" id="photoMode"> 照片模式：不把任何顏色當黑線，黑線全由色塊交界產生</span></label>
-    <button id="btnQuant" disabled>自動分色</button><button id="btnReassign" disabled>依調色盤重分</button>
-    <div class="hint">勾「線」＝這個顏色當黑框線（可勾多個）。改顏色後按「依調色盤重分」。</div>
-    <div id="palette"></div>
-  </fieldset>
+    <section class="step" data-step="1">
+      <h2>上傳圖片</h2>
+      <label class="drop" id="dropLabel"><input type="file" id="file" accept="image/*"><span id="fileName">點此選擇圖片，或把圖片拖到中間預覽區</span></label>
+      <label class="row">縮放 <span id="zoomVal">100%</span><input type="range" id="zoom" min="100" max="400" value="100"></label>
+      <label class="row">左右位置<input type="range" id="cropX" min="0" max="100" step="0.1" value="50"></label>
+      <label class="row">上下位置<input type="range" id="cropY" min="0" max="100" step="0.1" value="50"></label>
+      <button id="btnCropReset">置中、不縮放</button>
+      <div class="hint" style="margin-top:8px">圖片會等比填滿圖案區，多出的部分裁掉。可直接在預覽上拖曳圖片、用滑鼠滾輪縮放。</div>
+    </section>
 
-  <fieldset><legend>3. 參數</legend>
-    <label class="row">黑線最小線寬 (mm)<input type="number" id="minW" value="1.5" min="0" step="0.1"></label>
-    <label class="row">連接橋寬 (mm)<input type="number" id="bridgeW" value="1.5" min="0.2" step="0.1"></label>
-    <label class="row">移除線條雜點 &lt; (mm²)<input type="number" id="speck" value="0.3" min="0" step="0.1"></label>
-    <label class="row">小色塊併入鄰色 &lt; (mm²)<input type="number" id="minColor" value="1" min="0" step="0.5"></label>
-    <label class="row" title="被其他顏色整塊包住、碰不到黑線的色塊：小於此面積併入周圍色，大於則自動描黑邊">沒碰黑線的色塊 &lt; 此值併入周圍色 (mm²)<input type="number" id="isoMerge" value="20" min="0" step="1"></label>
-    <label class="row">色塊外擴到黑線下 (mm)<input type="number" id="expand" value="0.4" min="0" step="0.1"></label>
-    <label class="row">黑層厚 (mm)<input type="number" id="tBlack" value="1" min="0.2" step="0.2"></label>
-    <label class="row">色層厚 (mm)<input type="number" id="tColor" value="1" min="0.2" step="0.2"></label>
-    <label class="row">輪廓簡化容差 (px)<input type="number" id="tol" value="0.6" min="0" step="0.1"></label>
-    <label class="row"><span><input type="checkbox" id="edgeLines" checked> 色塊交界處自動補黑線（原圖沒畫線的地方）</span></label>
-    <label class="row"><span><input type="checkbox" id="colorFrame" checked> 各色層含黑線區域（整片相連不脫落）</span></label>
-    <label class="row"><span><input type="checkbox" id="stackZ" checked> STL 依疊放高度擺（色層在下、黑層在上）</span></label>
-    <button class="primary" id="btnGen" disabled>產生圖層</button>
-  </fieldset>
+    <section class="step" data-step="2">
+      <h2>分色</h2>
+      <label class="row">顏色數（含黑線）<input type="number" id="k" value="8" min="2" max="16"></label>
+      <label class="chk"><input type="checkbox" id="photoMode"><span>照片模式：不把任何顏色當黑線，黑線全由色塊交界產生</span></label>
+      <button id="btnQuant" disabled>重新分色</button>
+      <div id="palette" style="margin-top:8px"></div>
+      <div class="hint">勾「線」＝這個顏色當黑框線（可勾多個）。改顏色會立刻重分。</div>
+    </section>
 
-  <fieldset><legend>4. 下載</legend>
-    <button id="btnZip" disabled>下載全部 (ZIP)</button>
-    <div id="files"></div>
-  </fieldset>
-</div>
+    <section class="step" data-step="3">
+      <h2>線寬</h2>
+      <label class="row">黑線最小線寬 (mm)<input type="number" id="minW" value="1.5" min="0" step="0.1"></label>
+      <label class="row">連接橋寬 (mm)<input type="number" id="bridgeW" value="1.5" min="0.2" step="0.1"></label>
+      <label class="chk"><input type="checkbox" id="edgeLines" checked><span>色塊交界處自動補黑線（原圖沒畫線的地方）</span></label>
+      <label class="chk"><input type="checkbox" id="colorFrame" checked><span>各色層含黑線區域（整片相連不脫落）</span></label>
+      <label class="row">黑層厚 (mm)<input type="number" id="tBlack" value="1" min="0.2" step="0.2"></label>
+      <label class="row">色層厚 (mm)<input type="number" id="tColor" value="1" min="0.2" step="0.2"></label>
+      <details>
+        <summary>進階參數</summary>
+        <label class="row">移除線條雜點 &lt; (mm²)<input type="number" id="speck" value="0.3" min="0" step="0.1"></label>
+        <label class="row">小色塊併入鄰色 &lt; (mm²)<input type="number" id="minColor" value="1" min="0" step="0.5"></label>
+        <label class="row" title="被其他顏色整塊包住、碰不到黑線的色塊：小於此面積併入周圍色，大於則自動描黑邊">沒碰黑線色塊併入 &lt; (mm²)<input type="number" id="isoMerge" value="20" min="0" step="1"></label>
+        <label class="row">色塊外擴到黑線下 (mm)<input type="number" id="expand" value="0.4" min="0" step="0.1"></label>
+        <label class="row">輪廓簡化容差 (px)<input type="number" id="tol" value="0.6" min="0" step="0.1"></label>
+        <label class="chk"><input type="checkbox" id="stackZ" checked><span>STL 依疊放高度擺（色層在下、黑層在上）</span></label>
+      </details>
+      <div class="hint" style="margin-top:8px">改任何參數後會自動重算（約數秒到十幾秒）。</div>
+      <button id="btnGen" disabled style="margin-top:6px">立即重算</button>
+    </section>
 
-<div id="main">
-  <div id="status">請先載入圖片</div>
-  <div id="layers"></div>
+    <section class="step" data-step="4">
+      <h2>輸出</h2>
+      <div id="outSummary" class="hint">尚未產生圖層。</div>
+      <button class="go" id="btnZip" disabled style="margin-top:10px;width:100%">下載全部 (ZIP)</button>
+      <div class="hint" style="margin-top:10px">單一圖層的 SVG／STL 在右側圖層欄個別下載。STL 保留整張畫布座標，一起匯入切片軟體時會自動對齊。</div>
+    </section>
+  </div>
+  <div class="nav"><button id="btnPrev">上一步</button><span class="grow"></span><button class="primary" id="btnNext">下一步</button></div>
+</aside>
+
+<main id="main">
+  <div id="toolbar">
+    <span id="views"><button data-view="overlay" class="on">疊合</button> <button data-view="line">只看黑線</button> <button data-view="orig">原圖對照</button></span>
+    <span class="grow"></span>
+    <label class="chk" id="bridgeWrap" style="margin:0"><input type="checkbox" id="showBridge" checked><span>標示連接橋（洋紅色）</span></label>
+  </div>
   <div id="canvasWrap"><canvas id="preview" width="300" height="400"></canvas></div>
-  <div id="stats"></div>
+  <div id="caption"></div>
+  <div id="status">先確認畫框尺寸，再按「下一步」上傳圖片。</div>
+</main>
+
+<aside id="right">
+  <h2 id="layersTitle">圖層</h2>
+  <div id="layers"></div>
+</aside>
 </div>
 
 <script>
@@ -95,31 +165,32 @@ const S = { img: null, W: 0, H: 0, prepKey: '', rgb: null, lab: null, palette: [
 function status(msg, err) { $('status').textContent = msg; $('status').className = err ? 'err' : ''; }
 
 /* ---------- 載入與裁切 ---------- */
-function loadImageSrc(src) {
+function loadImageSrc(src, name) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
       S.img = img; S.prepKey = ''; S.labels = null; S.result = null; S.palette = [];
       renderPalette(); clearOutputs();
-      ['btnQuant'].forEach(id => $(id).disabled = false);
-      $('btnReassign').disabled = $('btnGen').disabled = true;
-      showCrop();
-      status(`已載入 ${img.naturalWidth}×${img.naturalHeight} px。調好畫框尺寸與裁切後按「自動分色」。`);
+      $('btnQuant').disabled = false; $('btnGen').disabled = true;
+      $('fileName').textContent = `${name || '圖片'}（${img.naturalWidth}×${img.naturalHeight} px）點此更換`;
+      status(`已載入 ${img.naturalWidth}×${img.naturalHeight} px。調整縮放與位置後按「下一步」分色。`);
+      if (UI.step !== 1) goStep(1); else refresh();
       resolve();
     };
     img.onerror = () => { status('圖片讀取失敗', true); reject(new Error('image load failed')); };
     img.src = src;
   });
 }
-$('file').onchange = e => { const f = e.target.files[0]; if (f) loadImageSrc(URL.createObjectURL(f)); };
+$('file').onchange = e => { const f = e.target.files[0]; if (f) loadImageSrc(URL.createObjectURL(f), f.name); };
 $('main').addEventListener('dragover', e => e.preventDefault());
 $('main').addEventListener('drop', e => {
   e.preventDefault();
   const f = e.dataTransfer.files[0];
-  if (f && f.type.startsWith('image/')) loadImageSrc(URL.createObjectURL(f));
+  if (f && f.type.startsWith('image/')) loadImageSrc(URL.createObjectURL(f), f.name);
 });
 
-// 黑框層＝畫框外尺寸再往外加；圖案區＝正面內尺寸再往內縮；色層外緣＝正面內尺寸
+// 黑框頂板蓋在木框上＝畫框外尺寸再往外加；色層嵌進木框開口＝正面內尺寸；
+// 頂板開口＝正面內尺寸再往內縮，縮進去的那圈就是壓住色層的邊
 function geom() {
   const ppm = num('ppm'), oW = num('outW'), oH = num('outH'), iW = num('inW'), iH = num('inH'), po = num('padOut'), pi = num('padIn');
   const g = { ppm, blackW: oW + 2 * po, blackH: oH + 2 * po, artW: iW - 2 * pi, artH: iH - 2 * pi, colW: iW, colH: iH };
@@ -127,38 +198,41 @@ function geom() {
   Object.assign(g, { W: px(g.blackW), H: px(g.blackH), AW: Math.max(4, px(g.artW)), AH: Math.max(4, px(g.artH)), CW: px(iW), CH: px(iH) });
   g.ax = Math.round((g.W - g.AW) / 2); g.ay = Math.round((g.H - g.AH) / 2);
   g.cx = Math.round((g.W - g.CW) / 2); g.cy = Math.round((g.H - g.CH) / 2);
-  g.ok = g.artW > 0 && g.artH > 0 && iW < g.blackW && iH < g.blackH;
+  g.ok = g.artW > 0 && g.artH > 0 && iW < oW && iH < oH;
   return g;
 }
 function updateDims() {
   const g = geom(), f = v => +v.toFixed(2);
   $('dims').innerHTML = g.ok
-    ? `黑框層 ${f(g.blackW)}×${f(g.blackH)} mm，開口（圖案區）${f(g.artW)}×${f(g.artH)} mm<br>色層 ${f(g.colW)}×${f(g.colH)} mm（含 ${num('padIn')} mm 框）`
-    : '<span style="color:#c62828">尺寸不合理：內尺寸必須小於外尺寸，且扣掉往內加的框後仍大於 0</span>';
+    ? `黑框層 ${f(g.blackW)}×${f(g.blackH)} mm<br>開口（圖案區）${f(g.artW)}×${f(g.artH)} mm<br>色層 ${f(g.colW)}×${f(g.colH)} mm（嵌進木框開口，頂板每邊壓 ${num('padIn')} mm）`
+    : '<span style="color:#c62828">尺寸不合理：正面內尺寸必須小於畫框外尺寸，且扣掉往內加的框後仍大於 0</span>';
 }
 function frameSize() { const g = geom(); return { ppm: g.ppm, W: g.AW, H: g.AH }; }
-function drawCropped(ctx, W, H) {
+// 等比填滿再乘上縮放，多出的裁掉；回傳裁切後還能移動的範圍（圖案區像素），給拖曳換算用
+function cropBox(W, H) {
   const iw = S.img.naturalWidth, ih = S.img.naturalHeight;
-  const s = Math.max(W / iw, H / ih);           // 等比填滿，多出的裁掉
+  const s = Math.max(W / iw, H / ih) * num('zoom') / 100;
   const sw = W / s, sh = H / s;
-  const sx = (iw - sw) * num('cropX') / 100, sy = (ih - sh) * num('cropY') / 100;
+  return { s, sw, sh, sx: (iw - sw) * num('cropX') / 100, sy: (ih - sh) * num('cropY') / 100, slackX: (iw - sw) * s, slackY: (ih - sh) * s };
+}
+function drawCropped(ctx, W, H) {
+  const c = cropBox(W, H);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(S.img, sx, sy, sw, sh, 0, 0, W, H);
-}
-function showCrop() {
-  if (!S.img) return;
-  const { W, H } = frameSize();
-  const cv = $('preview'); cv.width = W; cv.height = H;
-  drawCropped(cv.getContext('2d'), W, H);
+  ctx.drawImage(S.img, c.sx, c.sy, c.sw, c.sh, 0, 0, W, H);
 }
 updateDims();
-['outW', 'outH', 'inW', 'inH', 'padOut', 'padIn', 'ppm', 'cropX', 'cropY'].forEach(id => $(id).addEventListener('input', () => {
+// 尺寸、裁切改了：分色結果與圖層都作廢；有調色盤就沿用它，到分色步驟時自動重分
+['outW', 'outH', 'inW', 'inH', 'padOut', 'padIn', 'ppm', 'zoom', 'cropX', 'cropY'].forEach(id => $(id).addEventListener('input', () => {
   updateDims();
-  if (!S.img) return;
-  S.result = null; clearOutputs(); showCrop();
-  if (S.palette.length) status('尺寸或裁切已改，按「依調色盤重分」或直接「產生圖層」。');
+  $('zoomVal').textContent = num('zoom') + '%';
+  S.labels = null; S.result = null; clearOutputs();
+  refresh();
 }));
+$('btnCropReset').onclick = () => {
+  $('zoom').value = 100; $('cropX').value = 50; $('cropY').value = 50; $('zoomVal').textContent = '100%';
+  S.labels = null; S.result = null; clearOutputs(); refresh();
+};
 
 const LIN = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
 function rgb2lab(r, g, b) {
@@ -173,7 +247,7 @@ function rgb2lab(r, g, b) {
 // 裁切＋3×3 平滑（壓 JPEG 雜訊）＋轉 Lab；參數沒變就沿用快取
 function prepare() {
   const { ppm, W, H } = frameSize();
-  const key = [W, H, num('cropX'), num('cropY'), S.img.src].join('|');
+  const key = [W, H, num('zoom'), num('cropX'), num('cropY'), S.img.src].join('|');
   if (key === S.prepKey) return;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d', { willReadFrequently: true });
@@ -285,18 +359,22 @@ function renderPalette() {
   S.palette.forEach((p, i) => {
     const row = document.createElement('div'); row.className = 'sw';
     const ci = document.createElement('input'); ci.type = 'color'; ci.value = hex(p.rgb);
-    ci.oninput = () => { const v = ci.value; p.rgb = [1, 3, 5].map(o => parseInt(v.substr(o, 2), 16)); p.lab = rgb2lab(...p.rgb); };
+    ci.oninput = () => {
+      const v = ci.value; p.rgb = [1, 3, 5].map(o => parseInt(v.substr(o, 2), 16)); p.lab = rgb2lab(...p.rgb);
+      S.labels = null; S.result = null; clearOutputs(); later('reassign', refresh, 250);
+    };
     const nm = document.createElement('input'); nm.type = 'text'; nm.value = p.name;
-    nm.oninput = () => { p.name = nm.value.trim() || p.name; };
+    nm.oninput = () => { p.name = nm.value.trim() || p.name; renderLayers(); };
     const lb = document.createElement('label'); lb.title = '當作黑框線';
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = p.line; cb.disabled = $('photoMode').checked;
-    cb.onchange = () => { p.line = cb.checked; S.result = null; clearOutputs(); drawPreview(); };
+    cb.onchange = () => { p.line = cb.checked; S.result = null; clearOutputs(); refresh(); };
     lb.append(cb, ' 線 ' + Math.round(p.share * 100) + '%');
     row.append(ci, nm, lb); box.append(row);
   });
 }
 
-$('btnQuant').onclick = async () => {
+async function runQuant() {
+  if (!S.img) return;
   try {
     status('分色中…'); await tick();
     prepare();
@@ -306,25 +384,20 @@ $('btnQuant').onclick = async () => {
     P.forEach((p, i) => { p.line = !photo && i === 0; p.name = p.line ? '黑框線' : colorName(p.rgb); });
     S.palette = P; uniqueNames();
     assignLabels(); S.result = null; clearOutputs();
-    renderPalette(); drawPreview();
-    $('btnReassign').disabled = $('btnGen').disabled = false;
-    status(photo ? `分成 ${P.length} 色（照片模式，黑線由色塊交界產生）；確認後按「產生圖層」。`
-      : `分成 ${P.length} 色。最暗的「${P[0].name}」預設當黑線；確認後按「產生圖層」。`);
-  } catch (e) { status('分色失敗：' + e.message, true); console.error(e); }
-};
-$('btnReassign').onclick = async () => {
-  try {
-    status('依調色盤重分中…'); await tick();
-    prepare(); assignLabels(); S.result = null; clearOutputs(); renderPalette(); drawPreview();
-    status('已依調色盤重新分色。');
-  } catch (e) { status('重分失敗：' + e.message, true); console.error(e); }
-};
+    renderPalette(); $('btnGen').disabled = false;
+    status(photo ? `分成 ${P.length} 色（照片模式，黑線由色塊交界產生）。確認後按「下一步」。`
+      : `分成 ${P.length} 色。最暗的「${P[0].name}」預設當黑線。確認後按「下一步」。`);
+  } catch (e) { UI.quantFail = S.img; status('分色失敗：' + e.message, true); console.error(e); }
+  refresh();
+}
+$('btnQuant').onclick = runQuant;
+$('k').addEventListener('input', () => { if (S.img) later('quant', runQuant, 500); });
 // 切換照片模式：開＝取消所有「線」；關＝恢復最暗色當線（調色盤已依亮度排序）
 $('photoMode').onchange = () => {
   if (!S.palette.length) return;
   const photo = $('photoMode').checked;
   S.palette.forEach((p, i) => { p.line = !photo && i === 0; });
-  S.result = null; clearOutputs(); renderPalette(); drawPreview();
+  S.result = null; clearOutputs(); renderPalette(); refresh();
 };
 function uniqueNames() {
   const seen = {};
@@ -1009,9 +1082,10 @@ function makeZip(files) {
 }
 
 /* ---------- 主流程 ---------- */
+// 每次輸入作廢都會呼叫；ver 遞增讓計算中的 generate 知道結果已過期
 function clearOutputs() {
+  S.ver = (S.ver || 0) + 1;
   S.urls.forEach(u => URL.revokeObjectURL(u)); S.urls = [];
-  $('files').innerHTML = ''; $('layers').innerHTML = ''; $('stats').innerHTML = '';
   $('btnZip').disabled = true;
 }
 
@@ -1113,52 +1187,89 @@ async function generate() {
   }
   S.result = { layers, line, bridge: con.bridge, con, lineParts, W, H, G };
   renderOutputs();
-  drawPreview();
   const sec = ((performance.now() - t0) / 1000).toFixed(1);
   const msg = `完成（${sec} 秒）。黑線原有 ${con.islands + 1} 塊，補了 ${con.bridges} 座連接橋（預覽中洋紅色）；目前黑線 ${lineParts} 塊${lineParts === 1 ? '，全部相連。' : '，仍未完全相連！'}\n沒碰到黑線的色塊：${iso.merged} 塊併入周圍色、${iso.outlined} 塊描了黑邊。${photo || $('edgeLines').checked ? `色塊交界補線約 ${Math.round(edgePx / ppm)} mm。` : ''}`;
   status(msg, lineParts !== 1);
 }
-$('btnGen').onclick = async () => {
-  $('btnGen').disabled = true;
-  try { await generate(); } catch (e) { status('產生失敗：' + e.message, true); console.error(e); }
-  $('btnGen').disabled = false;
-};
+// 自動重算：計算中又改參數就排一次補算；結果若在計算期間被作廢就丟掉
+async function runGenerate() {
+  if (!S.img || !S.palette.length) return;
+  if (UI.running) { UI.pending = true; return; }
+  UI.running = true; $('btnGen').disabled = true; renderOutSummary();
+  do {
+    UI.pending = false;
+    const v = S.ver;
+    try { await generate(); } catch (e) { status('產生失敗：' + e.message, true); console.error(e); }
+    if (S.ver !== v) { S.result = null; $('btnZip').disabled = true; UI.pending = UI.step >= 3; }
+    else if (!S.result) UI.failVer = v;   // 參數不合理而沒產出：同一組參數不再自動重試
+  } while (UI.pending);
+  UI.running = false; $('btnGen').disabled = false;
+  refresh();
+}
+$('btnGen').onclick = () => { UI.failVer = -1; S.result = null; clearOutputs(); runGenerate(); };
+// 線寬步驟的參數：改了就作廢結果，由 refresh 排程自動重算
+['minW', 'bridgeW', 'speck', 'minColor', 'isoMerge', 'expand', 'tBlack', 'tColor', 'tol', 'edgeLines', 'colorFrame', 'stackZ'].forEach(id =>
+  $(id).addEventListener(($(id).type === 'checkbox' ? 'change' : 'input'), () => { S.result = null; clearOutputs(); refresh(); }));
 
 function fileBase(i, L) { return String(i + 1).padStart(2, '0') + '_' + L.name + (L.isLine ? '' : '_' + hex(L.rgb).slice(1)); }
 
+// 產生每層的下載連結（不呼叫 clearOutputs，避免把剛算好的結果判成過期）
 function renderOutputs() {
-  clearOutputs();
-  const R = S.result;
-  const files = $('files');
-  R.layers.forEach((L, i) => {
+  S.urls.forEach(u => URL.revokeObjectURL(u)); S.urls = [];
+  S.result.layers.forEach((L, i) => {
     const base = fileBase(i, L);
-    for (const [ext, data, type] of [['svg', L.svg, 'image/svg+xml'], ['stl', L.stl, 'model/stl']]) {
+    L.links = [['svg', L.svg, 'image/svg+xml'], ['stl', L.stl, 'model/stl']].map(([ext, data, type]) => {
       const u = URL.createObjectURL(new Blob([data], { type })); S.urls.push(u);
-      const a = document.createElement('a'); a.href = u; a.download = base + '.' + ext; a.textContent = base + '.' + ext;
-      files.append(a);
-    }
+      return { ext, url: u, file: base + '.' + ext };
+    });
   });
   $('btnZip').disabled = false;
+}
 
-  const lay = $('layers'); lay.innerHTML = '顯示：';
-  R.layers.forEach(L => {
-    const lb = document.createElement('label'), cb = document.createElement('input');
-    cb.type = 'checkbox'; cb.checked = L.visible; cb.onchange = () => { L.visible = cb.checked; drawPreview(); };
-    const chip = document.createElement('span'); chip.className = 'chip'; chip.style.background = hex(L.rgb);
-    lb.append(cb, ' ', chip, ' ' + L.name); lay.append(lb);
-  });
-  const lb = document.createElement('label'), cb = document.createElement('input');
-  cb.type = 'checkbox'; cb.id = 'showBridge'; cb.checked = true; cb.onchange = drawPreview;
-  lb.append(cb, ' 標示連接橋'); lay.append(lb);
+const mb = b => (b / 1024 / 1024).toFixed(1) + ' MB';
+const fmm = v => +v.toFixed(2);
 
-  const kb = b => (b / 1024 / 1024).toFixed(2) + ' MB';
-  let h = '<table class="stats"><tr><th>圖層</th><th>片數</th><th>頂點</th><th>STL 三角形</th><th>STL 大小</th><th>Z (mm)</th></tr>';
-  R.layers.forEach(L => {
-    h += `<tr><td><span class="chip" style="background:${hex(L.rgb)}"></span> ${L.name}</td><td>${L.polys.length}</td><td>${L.verts}</td><td>${L.triangles}</td><td>${kb(L.stl.byteLength)}</td><td>${L.z0}–${L.z1}</td></tr>`;
-  });
-  const g = R.G, f = v => +v.toFixed(2);
-  h += `</table><div class="hint">黑框層 ${f(g.blackW)}×${f(g.blackH)} mm（開口 ${f(g.artW)}×${f(g.artH)} mm）；色層 ${f(g.colW)}×${f(g.colH)} mm。黑層「片數」應為 1（全部相連）；勾「各色層含黑線區域」時，各色層也應為 1 片。STL 保留整張畫布座標，一起匯入切片軟體時會自動對齊。</div>`;
-  $('stats').innerHTML = h;
+function renderLayers() {
+  const box = $('layers'), R = S.result, G = geom();
+  box.innerHTML = '';
+  const row = (rgb, name, meta, bad) => {
+    const d = document.createElement('div'); d.className = 'lay';
+    const chip = document.createElement('span'); chip.className = 'chip'; chip.style.background = hex(rgb);
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = name;
+    const mt = document.createElement('span'); mt.className = 'meta' + (bad ? ' bad' : ''); mt.textContent = meta;
+    nm.append(mt); d.append(chip, nm); box.append(d); return d;
+  };
+  if (R) {
+    $('layersTitle').textContent = `圖層 · ${R.layers.length} 層`;
+    R.layers.forEach(L => {
+      const g = R.G, size = L.isLine ? `${fmm(g.blackW)}×${fmm(g.blackH)}` : `${fmm(g.colW)}×${fmm(g.colH)}`;
+      const d = row(L.rgb, L.name, `${size} mm · z ${L.z0}–${L.z1} · ${L.polys.length} 片 · ${mb(L.stl.byteLength)}`, L.polys.length !== 1);
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = L.visible; cb.title = '在預覽中顯示';
+      cb.onchange = () => { L.visible = cb.checked; drawPreview(); };
+      d.prepend(cb);
+      (L.links || []).forEach(k => { const a = document.createElement('a'); a.href = k.url; a.download = k.file; a.textContent = k.ext.toUpperCase(); d.append(a); });
+    });
+    return;
+  }
+  if (S.palette.length) {
+    $('layersTitle').textContent = '預計圖層（尚未產生）';
+    row([20, 20, 20], '黑框線', `${fmm(G.blackW)}×${fmm(G.blackH)} mm · ${$('photoMode').checked ? '由色塊交界產生' : '最上層'}`);
+    S.palette.forEach(p => { if (!p.line) row(p.rgb, p.name, `${fmm(G.colW)}×${fmm(G.colH)} mm · 約 ${Math.round(p.share * 100)}%`); });
+    return;
+  }
+  $('layersTitle').textContent = '圖層';
+  box.innerHTML = '<div class="hint">載入圖片並分色後，這裡會列出每個顏色各自的圖層；產生後可個別下載 SVG／STL。</div>';
+}
+
+function renderOutSummary() {
+  const R = S.result, el = $('outSummary');
+  if (UI.running) { el.innerHTML = '計算中…'; return; }
+  if (!R) { el.innerHTML = S.palette.length ? '尚未產生圖層，停在這一步會自動計算。' : '請先完成分色。'; return; }
+  const bad = R.layers.filter(L => L.polys.length !== 1);
+  const total = R.layers.reduce((s, L) => s + L.stl.byteLength, 0);
+  el.innerHTML = `<div class="${R.lineParts === 1 ? 'ok' : 'err'}">黑線 ${R.lineParts} 片${R.lineParts === 1 ? '，全部相連' : '，未完全相連'}</div>`
+    + `<div class="${bad.length ? 'err' : 'ok'}">${bad.length ? bad.map(L => L.name).join('、') + ' 不只 1 片' : '每個圖層都是 1 片'}</div>`
+    + `<div>共 ${R.layers.length} 層，STL 合計 ${mb(total)}</div>`;
 }
 
 $('btnZip').onclick = () => {
@@ -1173,26 +1284,120 @@ $('btnZip').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(u), 10000);
 };
 
+/* ---------- 步驟與預覽 ---------- */
+const STEPS = ['畫框尺寸', '上傳圖片', '分色', '線寬', '輸出'];
+const UI = { step: 0, view: 'overlay', timers: {}, running: false, pending: false, failVer: -1, quantFail: null };
+function later(key, fn, ms) { clearTimeout(UI.timers[key]); UI.timers[key] = setTimeout(fn, ms); }
+function goStep(i) {
+  if (i >= 2 && !S.img) return;
+  UI.step = i; UI.view = i === 3 ? 'line' : 'overlay';
+  refresh();
+}
+$('btnPrev').onclick = () => goStep(Math.max(0, UI.step - 1));
+$('btnNext').onclick = () => { if (UI.step === 1 && !S.img) { $('file').click(); return; } goStep(Math.min(4, UI.step + 1)); };
+document.querySelectorAll('#views button').forEach(b => b.onclick = () => { UI.view = b.dataset.view; refresh(); });
+$('showBridge').onchange = () => drawPreview();
+
+function renderNav() {
+  const nav = $('steps'); nav.innerHTML = '';
+  STEPS.forEach((name, i) => {
+    const b = document.createElement('button');
+    b.textContent = (i < UI.step ? '✓ ' : (i + 1) + ' ') + name;
+    b.className = i === UI.step ? 'on' : i < UI.step ? 'done' : '';
+    b.disabled = i >= 2 && !S.img;
+    b.onclick = () => goStep(i);
+    nav.append(b);
+  });
+  document.querySelectorAll('#side .step').forEach(s => s.classList.toggle('on', +s.dataset.step === UI.step));
+  $('btnPrev').disabled = UI.step === 0;
+  $('btnNext').style.visibility = UI.step === 4 ? 'hidden' : '';
+  $('btnNext').textContent = UI.step === 1 && !S.img ? '選擇圖片' : UI.step < 4 ? '下一步：' + STEPS[UI.step + 1] : '';
+  $('views').style.visibility = UI.step >= 2 && S.img ? '' : 'hidden';
+  document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.view === UI.view));
+  $('bridgeWrap').style.visibility = S.result && UI.step >= 3 && UI.view !== 'orig' ? '' : 'hidden';
+  $('preview').classList.toggle('drag', UI.step === 1 && !!S.img);
+}
+
+// 進入分色以後的步驟：沒調色盤就自動分色、有調色盤但標籤過期就重分；線寬／輸出步驟沒結果就排程自動產生
+function refresh() {
+  if (UI.step >= 2 && S.img) {
+    if (!S.palette.length) { if (UI.quantFail !== S.img) later('quant', runQuant, 0); }
+    else if (geom().ok) { prepare(); if (!S.labels) assignLabels(); }
+    if (UI.step >= 3 && S.palette.length && !S.result && UI.failVer !== S.ver) later('gen', runGenerate, 600);
+  }
+  renderNav(); renderLayers(); renderOutSummary(); drawPreview();
+  const G = geom();
+  $('caption').textContent = G.ok ? `黑框層 ${fmm(G.blackW)}×${fmm(G.blackH)} mm · 色層 ${fmm(G.colW)}×${fmm(G.colH)} mm · 圖案區 ${fmm(G.artW)}×${fmm(G.artH)} mm`
+    + (UI.step === 1 && S.img ? ' · 在圖上拖曳調整位置、滾輪縮放' : '') : '尺寸不合理，請回「畫框尺寸」修正';
+}
+
 function drawPreview() {
-  if (!S.W) return;
-  const R = S.result, cv = $('preview'), W = R ? R.W : S.W, H = R ? R.H : S.H; cv.width = W; cv.height = H;
-  const g = cv.getContext('2d'), id = g.createImageData(W, H), d = id.data, n = W * H;
-  if (R) {
-    const showB = $('showBridge') ? $('showBridge').checked : true, black = R.layers[0], cols = R.layers.slice(1).filter(L => L.visible);
-    for (let i = 0; i < n; i++) {
-      let rgb = null;
-      if (black.visible && black.mask[i]) rgb = showB && R.bridge[i] ? [230, 0, 200] : black.rgb;
-      else for (const L of cols) if (L.mask[i]) { rgb = L.rgb; break; }
-      if (rgb) { d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; d[i * 4 + 3] = 255; }
+  const G = geom(), cv = $('preview');
+  if (!G.ok) return;
+  const R = UI.step >= 3 && S.result ? S.result : null;
+  const labels = UI.step >= 2 && S.labels && S.W === G.AW && S.H === G.AH ? S.labels : null;
+  const view = UI.step >= 2 ? UI.view : 'orig';
+  const W = R ? R.W : G.W, H = R ? R.H : G.H;
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  if (view === 'orig' || (!R && !labels)) {
+    // 畫框示意：深色＝黑框層、圖案區放裁切後的圖；第一步另畫色層外緣虛線
+    ctx.fillStyle = '#1e1e1e'; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate(G.ax, G.ay);
+    if (S.img) drawCropped(ctx, G.AW, G.AH); else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, G.AW, G.AH); }
+    ctx.restore();
+    if (UI.step === 0) {
+      const lw = Math.max(2, G.ppm * 0.4);
+      ctx.strokeStyle = '#4b8fe8'; ctx.lineWidth = lw; ctx.setLineDash([G.ppm * 3, G.ppm * 2]);
+      ctx.strokeRect(G.cx + lw / 2, G.cy + lw / 2, G.CW - lw, G.CH - lw);
     }
-  } else if (S.labels) {
+    return;
+  }
+  const id = ctx.createImageData(W, H), d = id.data, n = W * H;
+  const put = (i, rgb) => { d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; d[i * 4 + 3] = 255; };
+  if (R) {
+    const showB = $('showBridge').checked, black = R.layers[0], cols = view === 'line' ? [] : R.layers.slice(1).filter(L => L.visible);
     for (let i = 0; i < n; i++) {
-      const p = S.palette[S.labels[i]], rgb = p.line ? [20, 20, 20] : p.rgb;
-      d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; d[i * 4 + 3] = 255;
+      if (black.visible && black.mask[i]) put(i, showB && R.bridge[i] ? [230, 0, 200] : black.rgb);
+      else for (const L of cols) if (L.mask[i]) { put(i, L.rgb); break; }
+    }
+  } else {
+    // 還沒產生：圖案區外是黑框，圖案區內是分色結果；「只看黑線」只畫被勾成線的顏色
+    for (let i = 0; i < n; i++) put(i, [20, 20, 20]);
+    for (let y = 0; y < G.AH; y++) for (let x = 0; x < G.AW; x++) {
+      const p = S.palette[labels[y * G.AW + x]], i = (y + G.ay) * W + x + G.ax;
+      put(i, p.line ? [20, 20, 20] : view === 'line' ? [255, 255, 255] : p.rgb);
     }
   }
-  g.putImageData(id, 0, 0);
+  ctx.putImageData(id, 0, 0);
 }
+
+// 第二步：在預覽上拖曳移動圖片、滾輪縮放
+{
+  const cv = $('preview'); let drag = null;
+  const setVal = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event('input')); };
+  cv.addEventListener('pointerdown', e => {
+    if (UI.step !== 1 || !S.img) return;
+    drag = { x: e.clientX, y: e.clientY, cx: num('cropX'), cy: num('cropY') };
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const G = geom(), k = cv.width / cv.clientWidth, c = cropBox(G.AW, G.AH);
+    const clamp = v => Math.max(0, Math.min(100, v));
+    // 往右拖＝圖往右移＝看到更左邊，所以裁切位置要減
+    if (c.slackX > 0) setVal('cropX', clamp(drag.cx - (e.clientX - drag.x) * k / c.slackX * 100).toFixed(1));
+    if (c.slackY > 0) setVal('cropY', clamp(drag.cy - (e.clientY - drag.y) * k / c.slackY * 100).toFixed(1));
+  });
+  const end = () => { drag = null; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => {
+    if (UI.step !== 1 || !S.img) return;
+    e.preventDefault();
+    setVal('zoom', Math.max(100, Math.min(400, num('zoom') - Math.sign(e.deltaY) * 10)));
+  }, { passive: false });
+}
+refresh();
 </script>
 </body>
 </html>
